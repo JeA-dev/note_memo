@@ -1,4 +1,4 @@
-"""구분선 블록에서 Enter 를 눌렀을 때의 동작 검증.
+"""구분선 블록에 뭔가를 넣었을 때의 동작 검증 (Enter, 스샷·글자 붙여넣기).
 
 구분선은 '빈 블록 + 블록 서식' 이라, Qt 기본 동작에 맡기면 블록을 쪼개며 서식까지
 복제해 구분선이 하나 더 생기고(복제), 한 번 더 누르면 서식이 지워져 사라진다(소실).
@@ -17,8 +17,8 @@ from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QEvent, Qt  # noqa: E402
-from PySide6.QtGui import QKeyEvent, QTextCursor  # noqa: E402
+from PySide6.QtCore import QEvent, QMimeData, Qt  # noqa: E402
+from PySide6.QtGui import QImage, QKeyEvent, QTextCursor  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from notememo import config  # noqa: E402
@@ -70,6 +70,29 @@ def fresh_note(editor, style: str = "double"):
     moved.setPosition(block.position())
     editor.setTextCursor(moved)
     return block
+
+
+def shot(size: int = 40) -> QImage:
+    image = QImage(size, size, QImage.Format.Format_RGB32)
+    image.fill(0xFF3366AA)
+    return image
+
+
+def kinds(editor) -> list[str]:
+    """블록을 divider / image / text 로만 단순화한 순서. 무엇이 위인지 보려는 것."""
+    out = []
+    for block in editor.blocks():
+        if block.get("type") == fmt.DIVIDER:
+            out.append("divider")
+        elif any("image" in run for run in block.get("runs", [])):
+            out.append("image")
+        else:
+            out.append("text")
+    return out
+
+
+def texts(editor) -> list[str]:
+    return ["".join(r.get("text", "") for r in b.get("runs", [])) for b in editor.blocks()]
 
 
 def main() -> int:
@@ -191,12 +214,47 @@ def main() -> int:
               f"{doc.blockCount()}개 (기대 {count}개)")
     check(len(dividers(editor)) == 1, "빈 줄 Enter 반복 후 구분선이 하나가 아님")
 
+    # --- 구분선 줄에 붙여넣으면 구분선 '위' 로 들어가야 한다 -------------
+    # 구분선을 먼저 그어 놓고 그 위를 채워 나가는 쓰기 방식이 있다. 손대지 않으면
+    # insertBlock() 이 구분선 서식을 물려주는 탓에 스샷이 구분선 **아래로** 떨어지고,
+    # 글자는 구분선 블록을 그대로 채워 버려 **선 자체가 사라진다.**
+    fresh_note(editor, "solid")              # 커서는 구분선 맨 앞
+    editor.insert_image(shot())
+    order = kinds(editor)
+    check("image" in order and "divider" in order
+          and order.index("image") < order.index("divider"),
+          f"구분선 줄에 붙여넣은 스샷이 구분선 아래로 갔다: {order}")
+    check(len(dividers(editor)) == 1,
+          f"스샷 붙여넣기 후 구분선이 {len(dividers(editor))}개")
+    check(fmt.read_divider_style(dividers(editor)[0]) == "solid",
+          "스샷 붙여넣기 후 구분선 모양이 바뀜")
+
+    editor.undo()                            # 한 번에 되돌아가야 한다
+    check("image" not in kinds(editor),
+          f"Ctrl+Z 한 번으로 스샷이 지워지지 않음: {kinds(editor)}")
+    check(len(dividers(editor)) == 1, "되돌린 뒤 구분선이 사라짐")
+
+    # 글자 붙여넣기도 마찬가지다
+    fresh_note(editor, "solid")
+    mime = QMimeData()
+    mime.setText("붙여넣은 글")
+    editor.insertFromMimeData(mime)
+    check(len(dividers(editor)) == 1,
+          f"구분선 줄에 글을 붙여넣자 구분선이 사라졌다 (남은 수 {len(dividers(editor))})")
+    lines = texts(editor)
+    check("붙여넣은 글" in lines, f"붙여넣은 글자가 없다: {lines}")
+    order = kinds(editor)
+    # 구분선이 통째로 사라지는 경우가 있어서, 있을 때만 순서를 본다 (죽지 않게).
+    if "붙여넣은 글" in lines and "divider" in order:
+        check(lines.index("붙여넣은 글") < order.index("divider"),
+              f"붙여넣은 글이 구분선 아래로 갔다: {order}")
+
     if failures:
         print("FAIL")
         for line in failures:
             print("  -", line)
         return 1
-    print("OK - 구분선이 복제되지도, 사라지지도 않는다")
+    print("OK - 구분선이 복제되지도 사라지지도 않고, 붙여넣기는 구분선 위로 들어간다")
     return 0
 
 

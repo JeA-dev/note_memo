@@ -155,6 +155,10 @@ class NoteEditor(QTextEdit):
                 self.filesDropped.emit(local_files)
                 return
 
+        # 글자를 붙여넣을 때도 구분선 줄이면 그 위에 넣는다. 그냥 두면 Qt 가 구분선
+        # 블록에 글자를 채워 넣어서 **구분선이 사라진다**.
+        fmt.open_line_above_divider(self)
+
         if source.hasFormat(RICH_MIME) and not self._force_plain:
             super().insertFromMimeData(source)      # 앱 내부 복사 - 서식 유지
             self._adopt_foreign_images()
@@ -180,6 +184,11 @@ class NoteEditor(QTextEdit):
 
         cursor = self.textCursor()
         cursor.beginEditBlock()
+        # 구분선 줄에서는 구분선 **위에** 넣는다. 그냥 두면 insertBlock() 이 구분선
+        # 서식을 물려줘서, 구분선이 위에 남고 스샷이 그 아래로 떨어진다. 구분선을
+        # 미리 그어 놓고 위를 채우는 쓰기 방식이 깨진다. Enter 와 같은 규칙이다.
+        if fmt.open_line_above_divider(self):
+            cursor = self.textCursor()
         block_type, _ = fmt.read_block_type(cursor.block())
         if cursor.block().text() or block_type != fmt.TEXT:
             cursor.insertBlock()                    # 이미지는 항상 독립 문단으로

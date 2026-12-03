@@ -730,13 +730,17 @@ def try_empty_line_enter(editor) -> bool:
     return True
 
 
-def try_divider_enter(editor) -> bool:
-    """구분선 줄에서 Enter: 구분선 위에 빈 본문 줄을 만들고 커서를 그리로 옮긴다.
+def open_line_above_divider(editor) -> bool:
+    """커서가 구분선 줄이면 그 **위에** 빈 본문 줄을 만들고 커서를 옮긴다.
 
     구분선은 '빈 블록 + 블록 서식' 이라서 Qt 기본 동작에 맡기면 블록을 쪼개면서
     구분선 서식까지 복제한다. 그래서 구분선이 하나 더 생기고, 한 번 더 누르면
     이번엔 Qt 가 빈 블록의 서식을 지워버려 구분선이 사라진다. 양쪽 서식을 직접
     지정해 Qt 의 서식 상속에 기대지 않는다.
+
+    Enter 와 스샷 붙여넣기가 같이 쓴다. 둘 다 '구분선 줄에서 뭔가를 넣으면
+    구분선 위에 들어간다' 는 규칙을 따라야, 구분선을 미리 그어 놓고 그 위를
+    채워 나가는 쓰기 방식이 자연스럽게 된다. 처리했으면 True.
     """
     cursor = editor.textCursor()
     if cursor.hasSelection():
@@ -768,6 +772,11 @@ def try_divider_enter(editor) -> bool:
     editor.setCurrentCharFormat(char_format())
     editor.ensureCursorVisible()
     return True
+
+
+def try_divider_enter(editor) -> bool:
+    """구분선 줄에서 Enter: 구분선 위에 빈 본문 줄을 연다. 처리했으면 True."""
+    return open_line_above_divider(editor)
 
 
 def try_divider_autoformat_on_enter(editor) -> bool:

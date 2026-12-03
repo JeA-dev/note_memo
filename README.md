@@ -14,7 +14,7 @@
   <img alt="Python 3.10+" src="https://img.shields.io/badge/Python-3.10+-3776AB?logo=python&logoColor=white">
   <img alt="PySide6 6.7+" src="https://img.shields.io/badge/PySide6-6.7+-41CD52?logo=qt&logoColor=white">
   <img alt="외부 의존성 1개" src="https://img.shields.io/badge/dependencies-1-8C6A4A">
-  <img alt="테스트 8종 통과" src="https://img.shields.io/badge/tests-8%20suites%20passing-2E7D52">
+  <img alt="테스트 9종 통과" src="https://img.shields.io/badge/tests-9%20suites%20passing-2E7D52">
 </p>
 
 <p align="center">
@@ -387,7 +387,8 @@ run 플래그는 `b`(굵게) `i`(기울임) `u`(밑줄) `s`(취소선) `hl`(형�
 `test_app` 은 창을 오프스크린으로 띄워 붙여넣기·서식·저장·복원 배선을,
 `test_attachment` 는 첨부파일 복사·메타데이터·삭제를,
 `test_clean_orphans` 는 고아 파일 정리가 참조된 파일을 건드리지 않는지,
-`test_divider` 는 구분선 위에서 `Enter` 를 눌러도 구분선이 복제되거나 사라지지 않는지,
+`test_divider` 는 구분선 줄에서 `Enter` 를 누르거나 뭔가를 붙여넣어도 구분선이
+복제·소실되지 않고 넣은 것이 구분선 **위로** 들어가는지,
 `test_sidebar` 는 최근 노트 목록에서 제목이 잘리지 않는지,
 `test_paste` 는 스샷 뒤에 붙여넣은 글자가 이미지로 바뀌지 않는지,
 `test_tags` 는 제목 태그 색이 실행을 다시 해도 같은지,
