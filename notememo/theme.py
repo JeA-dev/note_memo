@@ -30,6 +30,37 @@ SERIF_STACK = ["Nanum Myeongjo", "Batang", "바탕", "Georgia"]
 SANS_CSS = ", ".join(f'"{f}"' for f in SANS_STACK) + ", sans-serif"
 SERIF_CSS = ", ".join(f'"{f}"' for f in SERIF_STACK) + ", serif"
 
+# 본문에서 고를 수 있는 글꼴. 크기와 마찬가지로 목록을 닫아 두어 문서가 정규화된다.
+# 모두 윈도우 10/11 기본 탑재라 다른 컴퓨터에서도 그대로 보인다 (폰트는 번들하지 않는다).
+# 키("gothic" 등)를 저장하므로, 나중에 글꼴 스택을 바꿔도 옛 노트가 깨지지 않는다.
+DEFAULT_FONT = "gothic"
+FONTS = [
+    ("gothic",   "고딕",   SANS_STACK),
+    ("myeongjo", "명조",   ["Batang", "바탕", "Georgia", "serif"]),
+    ("dotum",    "돋움",   ["Dotum", "돋움", "Segoe UI"]),
+    # 고정폭. 글자 폭이 일정해 코드·경로를 적기 좋고, 역슬러시가 ₩ 가 아니라 \ 로 보인다.
+    # 한글 글리프는 없어서 한글만 대체 글꼴로 그려진다.
+    ("code",     "코드",   ["Consolas", "Courier New", "Malgun Gothic", "monospace"]),
+]
+FONT_KEYS = [key for key, _, _ in FONTS]
+FONT_LABELS = {key: label for key, label, _ in FONTS}
+_FONT_STACKS = {key: stack for key, _, stack in FONTS}
+
+
+def font_stack(key: str | None) -> list[str]:
+    """글꼴 키에 해당하는 글꼴 스택. 모르는 키는 기본 글꼴로 본다."""
+    return _FONT_STACKS.get(key or DEFAULT_FONT, SANS_STACK)
+
+
+def font_key_for(families: list[str]) -> str:
+    """글꼴 스택에서 키를 되찾는다. 목록에 없으면 기본 글꼴."""
+    if families:
+        head = families[0]
+        for key, _, stack in FONTS:
+            if stack and stack[0] == head:
+                return key
+    return DEFAULT_FONT
+
 BODY_PT = 11           # 본문 기본 포인트 크기
 # 글자 크기 서식으로 고를 수 있는 값. 임의 크기를 허용하지 않아 문서가 정규화된다.
 SIZES = [8, 9, 10, 11, 12, 14, 16, 18, 22, 28]
@@ -198,7 +229,10 @@ QToolButton#FmtButton {{
     border: none;
     border-radius: 6px;
     color: {p['ink_soft']};
-    padding: 0 7px;
+    /* 툴바 버튼이 18개라 좌우 여백이 1px 만 늘어도 36px 이 불어난다. 7px 이던
+       시절에는 기본 창 크기(1100px)에서도 글자가 '...' 로 잘렸다. 여기를 줄이면
+       잘림이 사라지므로 함부로 키우지 말 것. */
+    padding: 0 4px;
     font-size: 12px;
     min-width: 16px;
     min-height: 26px;

@@ -26,6 +26,7 @@ MODULES = [
     "test_sidebar",
     "test_paste",
     "test_tags",
+    "test_font",
 ]
 
 # 모듈을 불러온 뒤 check() 를 세는 껍데기로 바꾸고 main() 을 부른다.

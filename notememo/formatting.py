@@ -81,10 +81,11 @@ def char_format(
     strike: bool = False,
     highlight: str | None = None,
     color: str | None = None,
+    font: str | None = None,
 ) -> QTextCharFormat:
-    """run 플래그로부터 QTextCharFormat을 만든다. 글꼴은 항상 본문 글꼴이다."""
+    """run 플래그로부터 QTextCharFormat을 만든다. 글꼴은 닫힌 목록에서만 고른다."""
     fmt = QTextCharFormat()
-    fmt.setFontFamilies(theme.SANS_STACK)
+    fmt.setFontFamilies(theme.font_stack(font))
     fmt.setFontPointSize(theme.clamp_size(size))
     fmt.setFontWeight(QFont.Weight.Bold if bold else QFont.Weight.Normal)
     fmt.setFontItalic(italic)
@@ -98,8 +99,11 @@ def char_format(
 
 
 def read_char_flags(fmt: QTextCharFormat) -> dict[str, Any]:
-    """화이트리스트에 있는 플래그만 뽑아낸다. 글꼴 종류는 무시."""
+    """화이트리스트에 있는 플래그만 뽑아낸다."""
     flags: dict[str, Any] = {}
+    font_key = theme.font_key_for(fmt.fontFamilies() or [])
+    if font_key != theme.DEFAULT_FONT:
+        flags["ff"] = font_key
     if fmt.fontWeight() >= QFont.Weight.Bold:
         flags["b"] = True
     if fmt.fontItalic():
@@ -134,6 +138,7 @@ def flags_to_kwargs(flags: dict[str, Any]) -> dict[str, Any]:
         "strike": bool(flags.get("s")),
         "highlight": flags.get("hl"),
         "color": flags.get("c"),
+        "font": flags.get("ff"),
     }
 
 
@@ -467,6 +472,18 @@ def current_size(editor) -> int:
 def set_size(editor, point: int) -> None:
     fmt = QTextCharFormat()
     fmt.setFontPointSize(theme.clamp_size(point))
+    _merge(editor, fmt)
+
+
+def current_font(editor) -> str:
+    """선택(또는 커서)에 걸린 글꼴 키."""
+    return theme.font_key_for(selection_char_format(editor).fontFamilies() or [])
+
+
+def set_font(editor, key: str) -> None:
+    """선택한 글자의 글꼴을 바꾼다. 목록에 없는 키는 기본 글꼴이 된다."""
+    fmt = QTextCharFormat()
+    fmt.setFontFamilies(theme.font_stack(key))
     _merge(editor, fmt)
 
 

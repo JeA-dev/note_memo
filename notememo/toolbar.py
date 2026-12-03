@@ -279,8 +279,10 @@ class FormatToolbar(ColumnRow):
         self._last_star_filled = False
 
         layout = self.row
-        layout.setSpacing(3)
+        layout.setSpacing(2)
 
+        self.font = self._build_font_button()
+        layout.addWidget(self.font)
         self.size = self._build_size_button()
         layout.addWidget(self.size)
         layout.addWidget(self._separator())
@@ -432,6 +434,29 @@ class FormatToolbar(ColumnRow):
         button.setMenu(menu)
         return button
 
+    def _build_font_button(self) -> QToolButton:
+        """현재 글꼴 이름을 보여주는 드롭다운. 메뉴 항목은 그 글꼴로 그린다."""
+        button = QToolButton(self)
+        button.setObjectName("FmtButton")
+        button.setToolTip("글꼴")
+        button.setCheckable(False)
+        button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        button.setCursor(Qt.CursorShape.PointingHandCursor)
+        button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        button.setText(f"{theme.FONT_LABELS[theme.DEFAULT_FONT]} {CARET}")
+
+        menu = QMenu(button)
+        for key, label, stack in theme.FONTS:
+            suffix = "  (기본)" if key == theme.DEFAULT_FONT else ""
+            action = QAction(f"{label}{suffix}", menu)
+            preview = QFont()                       # 메뉴에서 모양을 미리 본다
+            preview.setFamilies(stack)
+            action.setFont(preview)
+            action.triggered.connect(lambda _=False, k=key: self.apply_font(k))
+            menu.addAction(action)
+        button.setMenu(menu)
+        return button
+
     def _build_size_button(self) -> QToolButton:
         """현재 글자 크기를 숫자로 보여주는 드롭다운."""
         button = QToolButton(self)
@@ -441,7 +466,7 @@ class FormatToolbar(ColumnRow):
         button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         button.setCursor(Qt.CursorShape.PointingHandCursor)
         button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        button.setText(f"가 {theme.BODY_PT} {CARET}")
+        button.setText(f"{theme.BODY_PT} {CARET}")
 
         menu = QMenu(button)
         for point in theme.SIZES:
@@ -545,6 +570,11 @@ class FormatToolbar(ColumnRow):
     def _block(self, block_type: str) -> None:
         fmt.toggle_block_type(self._editor, block_type)
 
+    def apply_font(self, key: str) -> None:
+        fmt.set_font(self._editor, key)
+        self.sync()
+        self._editor.setFocus()
+
     def apply_size(self, point: int) -> None:
         fmt.set_size(self._editor, point)
         self.sync()
@@ -605,7 +635,8 @@ class FormatToolbar(ColumnRow):
         self.underline.setChecked(bool(flags.get("u")))
         self.strike.setChecked(bool(flags.get("s")))
         self.highlight.setChecked(bool(flags.get("hl")))
-        self.size.setText(f"가 {fmt.current_size(self._editor)} {CARET}")
+        self.size.setText(f"{fmt.current_size(self._editor)} {CARET}")
+        self.font.setText(f"{theme.FONT_LABELS[fmt.current_font(self._editor)]} {CARET}")
 
         block = self._editor.textCursor().block()
         block_type, _ = fmt.read_block_type(block)
