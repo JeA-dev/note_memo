@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+import zipfile
 import sys
 from pathlib import Path
 
@@ -114,7 +115,18 @@ def main() -> int:
     # '-v1.0.0.exe' 로 보인다. 버전도 파일명에 달아 여러 버전이 섞이지 않게 한다.
     release = ROOT / "dist" / f"{ASCII_NAME}-v{VERSION}-win64.exe"
     shutil.copy2(exe, release)
-    print(f"릴리스용: {release}")
+    print(f"릴리스용: {release}  ({release.stat().st_size / (1024 * 1024):.0f}MB)")
+
+    # 압축본도 같이 만든다. 용량은 거의 안 줄어든다 (onefile exe 가 이미 압축되어
+    # 있어서 47.1MB -> 46.5MB). 받는 쪽에서 좋은 점은 두 가지다.
+    #   - 브라우저가 exe 를 받을 때 띄우는 '위험한 파일' 경고를 거치지 않는다
+    #     (단, 풀어서 처음 실행할 때 뜨는 SmartScreen 경고는 그대로다)
+    #   - 압축 안에서는 한글 이름을 쓸 수 있다. 깃허브가 지우는 건 첨부 파일명뿐이라,
+    #     받아서 풀면 '노트메모.exe' 가 나온다
+    archive = ROOT / "dist" / f"{ASCII_NAME}-v{VERSION}-win64.zip"
+    with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
+        zf.write(exe, arcname=f"{NAME}.exe")
+    print(f"압축본:   {archive}  ({archive.stat().st_size / (1024 * 1024):.0f}MB)")
     return 0
 
 

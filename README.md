@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img alt="version 1.1.0" src="https://img.shields.io/badge/version-1.1.0-8C6A4A">
+  <img alt="version 1.2.0" src="https://img.shields.io/badge/version-1.2.0-8C6A4A">
   <img alt="platform: Windows 10/11" src="https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4">
   <img alt="Python 3.10+" src="https://img.shields.io/badge/Python-3.10+-3776AB?logo=python&logoColor=white">
   <img alt="PySide6 6.7+" src="https://img.shields.io/badge/PySide6-6.7+-41CD52?logo=qt&logoColor=white">
@@ -415,15 +415,21 @@ $env:QT_QPA_PLATFORM="windows"; .venv\Scripts\python.exe -m tests.preview_shot p
 .venv\Scripts\python.exe -m tools.build_exe
 ```
 
-두 파일이 나옵니다. 내용은 같고 이름만 다릅니다.
+세 파일이 나옵니다. 알맹이는 모두 같습니다.
 
 | 파일 | 쓰임 |
 |---|---|
 | `dist\노트메모.exe` | 그냥 쓰거나 바로 넘길 때 |
 | `dist\NoteMemo-v<버전>-win64.exe` | **릴리스에 올릴 파일** |
+| `dist\NoteMemo-v<버전>-win64.zip` | 같은 exe 의 압축본 |
 
 > 릴리스용 파일 이름이 영문인 이유: 깃허브는 릴리스 첨부 파일명에서 **한글을 통째로 지웁니다.**
 > `노트메모-v1.0.0.exe` 를 올리면 받는 쪽에는 `-v1.0.0.exe` 로 보입니다.
+> 압축 **안쪽** 이름은 지우지 않아서, zip 을 풀면 `노트메모.exe` 가 나옵니다.
+
+압축해도 용량은 거의 그대로입니다 (`47.1MB → 46.5MB`). onefile exe 가 이미 압축되어
+있어서입니다. zip 이 나은 점은 브라우저가 exe 를 받을 때 띄우는 경고를 거치지 않는다는
+것뿐이고, **풀어서 처음 실행할 때 뜨는 SmartScreen 경고는 똑같이 뜹니다.**
 
 약 47MB이고 첫 실행 5~6초, 이후 3초입니다. 버전은 `notememo/__init__.py` 의
 `__version__` 하나에서 나옵니다. 파일 이름과 **윈도우 파일 속성**(오른쪽 클릭 →
