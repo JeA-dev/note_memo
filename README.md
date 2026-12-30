@@ -14,7 +14,7 @@
   <img alt="Python 3.10+" src="https://img.shields.io/badge/Python-3.10+-3776AB?logo=python&logoColor=white">
   <img alt="PySide6 6.7+" src="https://img.shields.io/badge/PySide6-6.7+-41CD52?logo=qt&logoColor=white">
   <img alt="외부 의존성 1개" src="https://img.shields.io/badge/dependencies-1-8C6A4A">
-  <img alt="테스트 11종 통과" src="https://img.shields.io/badge/tests-11%20suites%20passing-2E7D52">
+  <img alt="테스트 13종 통과" src="https://img.shields.io/badge/tests-13%20suites%20passing-2E7D52">
 </p>
 
 <p align="center">
@@ -69,6 +69,7 @@
 
 | 버전 | 새 기능 | 고친 문제 |
 |---|---|---|
+| **다음 릴리스** | 제목 앞에 붙이는 **표시** 추가 (파란 별표 · 클로버 · 전구 · 책갈피)<br>`Ctrl+Alt+S` 가 마지막에 고른 표시를 넣음 | 앱 안에서 복사·잘라내기 하면 스샷과 서식이 사라지던 문제 |
 | **1.3.0** | **구역 접기** (`Ctrl+Shift+F`)<br>이름이 보이는 **두 줄 툴바** | 스샷을 누르거나 끌 때 화면이 튀던 문제 |
 | **1.2.0** | **본문 글꼴 선택** (고딕 · 명조 · 돋움 · 코드) | 구분선 줄에 붙여넣으면 구분선 아래로 들어가던 문제 |
 | **1.1.0** | – | 제목 `[태그]` 색이 서로 겹치던 문제 |
@@ -177,7 +178,7 @@ powershell -ExecutionPolicy Bypass -File tools\create_shortcut.ps1
 ## 서식
 
 **윗줄은 글자 꾸미기**입니다. 글꼴 · 글자 크기 · 굵게 · 기울임 · 밑줄 · 취소선 · 형광펜(3색) ·
-**빨간 별표**가 있고, 오른쪽 끝이 첨부와 저장 버튼입니다.
+**별표·표시**가 있고, 오른쪽 끝이 첨부와 저장 버튼입니다.
 **아랫줄은 줄과 구역 다루기**입니다. **접기** · 체크박스 · 목록 · **구분선** · 정렬 · 내어쓰기 ·
 들여쓰기가 이름과 함께 나옵니다. 창이 좁으면 이름은 숨고 아이콘만 남습니다.
 `▾` 가 붙은 것은 눌러서 고르는 드롭다운이고, 나머지는 켜고 끄는 토글입니다.
@@ -193,7 +194,9 @@ powershell -ExecutionPolicy Bypass -File tools\create_shortcut.ps1
 > 화면에 `C:₩Users` 로 보여도 저장된 값은 역슬러시입니다. 다만 한글 글리프가 없어서
 > 한글은 대체 글꼴로 섞여 그려집니다.
 
-**빨간 별표**는 손글씨 느낌의 인라인 이미지라 글자 크기를 따라갑니다. 빈 별과 찬 별 두 가지입니다.
+**별표·표시**는 글자처럼 줄 안에 들어가고 글자 크기를 따라갑니다. 빨간 빈 별표 · 빨간 찬 별표 · 파란 별표 ·
+클로버 · 전구 · 책갈피 여섯 가지이고, `Ctrl+Alt+S` 를 누르면 **마지막에 고른 표시**가 들어갑니다
+(앱을 새로 열면 빨간 빈 별표부터 시작합니다).
 **구분선**은 점선 · 실선 · 굵은선 · 이중선 네 가지이고, 줄 전체에 `---` `***` `___` 를 치고
 `Enter` 를 눌러도 만들어집니다. 구분선 줄에서는 `Enter` 를 누르든 스샷이나 글자를
 붙여넣든 **구분선 위로** 들어갑니다. 구분선을 먼저 그어 놓고 그 위를 채워 나가는
@@ -235,6 +238,7 @@ powershell -ExecutionPolicy Bypass -File tools\create_shortcut.ps1
 | `Ctrl+B` `Ctrl+I` `Ctrl+U` | 굵게 / 기울임 / 밑줄 |
 | `Ctrl+Shift+X` | 취소선 |
 | `Ctrl+H` | 형광펜 (툴바에서 고른 마지막 색) |
+| `Ctrl+Alt+S` | 별표·표시 (마지막에 고른 것) |
 | `Ctrl+=` `Ctrl+-` | 글자 크기 키우기 / 줄이기 |
 | `Ctrl+0` | 글자 크기를 기본(11)으로 |
 | `Ctrl+Shift+C` | 체크박스 |
@@ -384,9 +388,18 @@ run 플래그는 `b`(굵게) `i`(기울임) `u`(밑줄) `s`(취소선) `hl`(형�
 저장하면 `fold` 가 빠져 보통 줄로 돌아가지만 글과 스샷은 남습니다.
 
 지원하는 서식이 이 목록으로 **닫혀 있어서**, 외부에서 복사해 온 서식은 들어오지 않습니다
-(브라우저에서 복사하면 평문으로만 붙고, 앱 안에서 복사할 때만 서식이 유지됩니다).
+(브라우저에서 복사하면 평문으로만 붙습니다).
 
-**빨간 별표도 run 입니다** (`{"star": "sketch"}` 또는 `"filled"`). 이미지와 마찬가지로
+**앱 안에서 복사하거나 잘라낸 내용은 그대로 붙습니다.** 스샷 · 표시 · 글자 서식은 물론, 줄 전체를 고르면
+체크박스 · 목록 · 정렬 · 구분선까지 따라옵니다. 다른 날짜에 붙이면 스샷 파일도 함께 복사됩니다.
+줄의 일부만 고르면 붙이는 줄의 모양은 바뀌지 않습니다.
+
+> Qt 가 클립보드에 담는 HTML 로는 체크박스·구분선·스샷을 되살릴 수 없습니다. 그래서 노트와 같은
+> 블록 JSON 을 `application/x-notememo-blocks` 로 함께 담고, 붙일 때는 그것만 읽습니다
+> (`serializer.py` 의 `selection_to_clip` · `insert_clip`).
+
+**별표·표시도 run 입니다** (`{"star": "sketch"}`. 이름은 `sketch` `filled` `blue` `clover` `bulb`
+`bookmark`). v1.3.0 이하에서 열면 새 표시는 빨간 빈 별표로 바뀝니다. 이미지와 마찬가지로
 문단 안에 글자와 섞여 들어가고, `sz` 로 글자 크기를 따라갑니다.
 
 **첨부파일은 블록이 아니라 노트 단위 목록**(`attachments`)입니다. 본문 어디에도 끼어들지 않고
@@ -490,6 +503,14 @@ run 플래그는 `b`(굵게) `i`(기울임) `u`(밑줄) `s`(취소선) `hl`(형�
 .venv\Scripts\python.exe -m tests.test_scroll
 ```
 
+```bash
+.venv\Scripts\python.exe -m tests.test_marks
+```
+
+```bash
+.venv\Scripts\python.exe -m tests.test_copy
+```
+
 `test_serializer` 는 블록 JSON ↔ 문서 왕복이 정확한지(데이터 유실이 없는지),
 `test_app` 은 창을 오프스크린으로 띄워 붙여넣기·서식·저장·복원 배선을,
 `test_attachment` 는 첨부파일 복사·메타데이터·삭제를,
@@ -501,7 +522,9 @@ run 플래그는 `b`(굵게) `i`(기울임) `u`(밑줄) `s`(취소선) `hl`(형�
 `test_tags` 는 제목 태그 색이 실행을 다시 해도 같은지,
 `test_font` 는 고른 글꼴이 저장·복원되고 툴바가 잘리지 않는지,
 `test_fold` 는 접힌 구역 주변에서 지우기·붙여넣기·되돌리기를 해도 숨은 글이 그대로인지,
-`test_scroll` 은 스샷 위를 누르거나 끌 때 화면이 튀지 않는지 검증합니다.
+`test_scroll` 은 스샷 위를 누르거나 끌 때 화면이 튀지 않는지,
+`test_marks` 는 별표·표시가 저장하고 되돌려도 다른 표시로 바뀌지 않는지,
+`test_copy` 는 앱 안에서 복사·잘라내기 한 내용이 붙여도 그대로인지 검증합니다.
 모두 임시 폴더를 쓰므로 실제 노트를 건드리지 않습니다.
 `test_sidebar` · `test_tags` · `test_font` 는 글자 폭을 재야 하므로 오프스크린이 아니라
 실제 플랫폼으로 실행됩니다.
@@ -567,6 +590,7 @@ $env:QT_QPA_PLATFORM="windows"; .venv\Scripts\python.exe -m tests.preview_shot p
 | `notememo/serializer.py` | 문서 ↔ 블록 JSON 변환, 이미지 크기 계산 |
 | `notememo/editor.py` | 필기 영역 — 붙여넣기, 폭 맞춤, 체크박스 클릭 |
 | `notememo/toolbar.py` | 서식 툴바 |
+| `notememo/marks.py` | 별표·클로버·전구·책갈피 그림 (본문과 툴바가 함께 쓴다) |
 | `notememo/sidebar.py` | 검색·캘린더·노트 목록 (항목을 직접 그린다) |
 | `notememo/tags.py` | 제목 안 `[태그]` 찾기와 색 배정 (`tag_colors.json`) |
 | `notememo/header.py` | 날짜 섹션 + 제목 섹션 |
