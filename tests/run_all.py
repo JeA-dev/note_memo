@@ -30,6 +30,7 @@ MODULES = [
     "test_fold",
     "test_scroll",
     "test_marks",
+    "test_copy",
 ]
 
 # 모듈을 불러온 뒤 check() 를 세는 껍데기로 바꾸고 main() 을 부른다.

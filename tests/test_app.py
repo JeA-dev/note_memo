@@ -56,6 +56,10 @@ def type_text(editor, text: str) -> None:
     editor.setTextCursor(cursor)
 
 
+def image_names(editor) -> list[str]:
+    return [run["image"] for block in editor.blocks() for run in block["runs"] if "image" in run]
+
+
 def main() -> int:
     app = QApplication(sys.argv)
     app.setStyleSheet(theme.stylesheet())
@@ -130,7 +134,7 @@ def main() -> int:
     editor.insertFromMimeData(mime)
     app.processEvents()
 
-    images = editor._image_names()
+    images = image_names(editor)
     check(len(images) == 1, f"붙여넣은 이미지 개수 이상: {len(images)}")
     if images:
         saved = storage.image_path(today, images[0])
@@ -150,18 +154,18 @@ def main() -> int:
         app.processEvents()
 
     QTest.keyClick(editor, Qt.Key.Key_Return)
-    before = len(editor._image_names())
+    before = len(image_names(editor))
     send_ctrl_v(False)                      # 처음 눌린 순간
     for _ in range(4):
         send_ctrl_v(True)                   # 눌린 채 반복되는 입력
-    held = len(editor._image_names()) - before
+    held = len(image_names(editor)) - before
     check(held == 1, f"Ctrl+V 를 누르고 있자 스샷이 {held}장 들어감 (1장이어야 함)")
 
     # 반대로 따로따로 누른 것은 의도한 반복이므로 그대로 들어가야 한다.
-    before = len(editor._image_names())
+    before = len(image_names(editor))
     for _ in range(2):
         send_ctrl_v(False)
-    tapped = len(editor._image_names()) - before
+    tapped = len(image_names(editor)) - before
     check(tapped == 2, f"따로 누른 붙여넣기가 막힘: {tapped}장 (2장이어야 함)")
 
     # 글자 키 반복까지 막아버리면 안 된다 (지우기를 길게 누르는 경우).
@@ -176,7 +180,7 @@ def main() -> int:
           "Backspace 키 반복까지 막혔다")
 
     # 뒤 검사를 위해 추가로 붙인 스샷들을 되돌린다.
-    while len(editor._image_names()) > 1:
+    while len(image_names(editor)) > 1:
         editor.undo()
     app.processEvents()
     editor.moveCursor(QTextCursor.MoveOperation.End)

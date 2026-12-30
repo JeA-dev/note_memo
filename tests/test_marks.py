@@ -117,6 +117,17 @@ def main() -> int:
     toolbar.insert_star("clover")
     check(editor.blocks()[0]["runs"][0].get("sz") == 18, "큰 글자에서 표시 크기가 안 따라감")
 
+    # 큰 글씨로 시작하는 줄에 든 보통 크기 표시가 다시 열면 커지던 문제
+    editor.load_blocks(DAY, [{"type": "text", "runs": [{"text": "큰글", "sz": 18}, {"star": "bulb", "sz": 11}]}])
+    before = editor.blocks()
+    editor.load_blocks(DAY, before)
+    check(editor.blocks() == before and before[0]["runs"][1].get("sz") == 11, f"표시 크기가 달라짐: {before}")
+    editor.load_blocks(DAY, [{"type": "text", "runs": [
+        {"text": "보통"}, {"text": "큰글", "sz": 18}, {"star": "bulb", "sz": 11}]}])
+    before = editor.blocks()
+    editor.load_blocks(DAY, before)
+    check(editor.blocks() == before and before[0]["runs"][2].get("sz") == 11, f"앞 글자 크기를 따라감: {before}")
+
     # --- 모르는 이름(더 새 버전의 노트)이 있어도 열린다 ----------------------
     editor.load_blocks(DAY, [{"type": "text", "runs": [{"star": "모름"}, {"text": " 글"}]}])
     check(stars(editor) == [marks.DEFAULT], "모르는 표시를 기본 별표로 못 바꿈")

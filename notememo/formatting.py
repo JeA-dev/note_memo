@@ -237,6 +237,11 @@ def restyle(cursor: QTextCursor, block_type: str, **kwargs) -> None:
     cursor.setBlockFormat(block_format(block_type, fold=read_fold(cursor.block()), **kwargs))
 
 
+def has_image_spacing(block) -> bool:
+    """스샷이 든 줄의 간격(100%)으로 되어 있는지."""
+    return block.blockFormat().lineHeight() == 100
+
+
 def has_fixed_height(block) -> bool:
     fixed = QTextBlockFormat.LineHeightTypes.FixedHeight.value
     return block.blockFormat().lineHeightType() == fixed

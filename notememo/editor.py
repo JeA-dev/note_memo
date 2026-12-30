@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import datetime as _dt
+import json
 
-from PySide6.QtCore import QEvent, QPointF, QRectF, QTimer, QUrl, Qt, Signal
+from PySide6.QtCore import QEvent, QMimeData, QPointF, QRectF, QTimer, QUrl, Qt, Signal
 from PySide6.QtGui import (
     QColor,
     QDesktopServices,
@@ -21,7 +22,7 @@ from . import folding
 from . import formatting as fmt
 from . import serializer, storage, theme
 
-RICH_MIME = "application/x-qrichtext"
+CLIP_MIME = "application/x-notememo-blocks"     # 앱 안에서 복사한 내용
 MARKER_HIT_WIDTH = 26       # 체크박스 클릭으로 인정할 왼쪽 여백 폭
 
 # QTextEdit 기본 Ctrl+B/I/U 대신 우리 토글을 써서 서식 화이트리스트를 유지한다.
@@ -156,7 +157,23 @@ class NoteEditor(QTextEdit):
     # --- 캡쳐 붙여넣기 ------------------------------------------------
 
     def canInsertFromMimeData(self, source) -> bool:  # noqa: N802
-        return source.hasImage() or source.hasUrls() or super().canInsertFromMimeData(source)
+        return (source.hasImage() or source.hasUrls() or source.hasFormat(CLIP_MIME)
+                or super().canInsertFromMimeData(source))
+
+    def createMimeDataFromSelection(self) -> QMimeData:  # noqa: N802
+        """복사·잘라내기·끌어 옮기기. 다른 프로그램용 글자와 함께 노트 형식도 담는다.
+
+        Qt 가 담는 HTML 만으로는 체크박스·구분선·스샷을 되살릴 수 없다.
+        """
+        original = super().createMimeDataFromSelection()
+        data = QMimeData()
+        # 스샷과 표시 자리의 U+FFFC 는 다른 프로그램에서 깨진 네모로 보인다.
+        data.setText(original.text().replace("\ufffc", ""))
+        data.setHtml(original.html())
+        clip = serializer.selection_to_clip(self.textCursor())
+        if clip:
+            data.setData(CLIP_MIME, json.dumps(clip, ensure_ascii=False).encode("utf-8"))
+        return data
 
     def insertFromMimeData(self, source) -> None:  # noqa: N802
         if source.hasImage():                       # 캡쳐도구 Ctrl+V - 핵심 경로
@@ -179,21 +196,36 @@ class NoteEditor(QTextEdit):
         first, role = block.blockNumber(), fmt.read_fold(block)
         if role in fmt.FOLD_HEADS:
             role = None                             # 화살표 줄까지 골라 덮어쓰면 접기를 푼다
-        self._insert_text_or_rich(source)
+        self._insert_text_or_rich(source, role)
         folding.mark_pasted(
             self.document(), first, self.textCursor().block().blockNumber(), role
         )
 
-    def _insert_text_or_rich(self, source) -> None:
-        if source.hasFormat(RICH_MIME) and not self._force_plain:
-            super().insertFromMimeData(source)      # 앱 내부 복사 - 서식 유지
-            self._adopt_foreign_images()
-            return
+    def _insert_text_or_rich(self, source, role: str | None) -> None:
+        if source.hasFormat(CLIP_MIME) and not self._force_plain:
+            clip = serializer.parse_clip(source.data(CLIP_MIME).data())
+            if clip:
+                self._insert_clip(clip, role)
+                return
 
         # 외부 HTML은 우리 스키마 밖의 서식을 끌고 오므로 평문으로만 받는다.
         # 서식은 text_char_format 으로 받는다. currentCharFormat() 을 그대로 쓰면
         # 커서가 이미지 바로 뒤일 때 글자가 이미지 서식으로 들어가 사라져 버린다.
         self.textCursor().insertText(source.text(), fmt.text_char_format(self))
+
+    def _insert_clip(self, clip: dict, role: str | None) -> None:
+        names = {run["image"] for block in clip["blocks"] for run in block["runs"] if run.get("image")}
+        for name in names:                          # 다른 날짜에서 복사한 스샷은 파일도 가져온다
+            storage.adopt_image(self._date, name)
+        cursor = self.textCursor()
+        serializer.insert_clip(
+            cursor, clip, self._load_image, self.content_width(), self.devicePixelRatioF(), role
+        )
+        self.setTextCursor(cursor)
+        self.setCurrentCharFormat(fmt.text_char_format(self))
+        self.ensureCursorVisible()
+        if names:
+            self.imagePasted.emit()
 
     def paste_plain(self) -> None:
         self._force_plain = True
@@ -231,34 +263,6 @@ class NoteEditor(QTextEdit):
         self.setCurrentCharFormat(fmt.char_format())
         self.ensureCursorVisible()
         self.imagePasted.emit()
-
-    def _adopt_foreign_images(self) -> None:
-        """다른 날짜에서 붙여넣은 이미지를 현재 날짜 폴더로 가져오고 리소스를 등록한다."""
-        doc = self.document()
-        changed = False
-        for name in self._image_names():
-            storage.adopt_image(self._date, name)
-            image = self._load_image(name)
-            if image is not None:
-                serializer.register_image(doc, name, image)
-                changed = True
-        if changed:
-            doc.markContentsDirty(0, doc.characterCount())
-
-    def _image_names(self) -> list[str]:
-        names = []
-        block = self.document().begin()
-        while block.isValid():
-            it = block.begin()
-            while not it.atEnd():
-                char_fmt = it.fragment().charFormat()
-                if char_fmt.isImageFormat():
-                    name = char_fmt.toImageFormat().name()
-                    if name and not name.startswith("builtin:"):
-                        names.append(name)
-                it += 1
-            block = block.next()
-        return names
 
     # --- 이미지 폭 재조정 ---------------------------------------------
 
