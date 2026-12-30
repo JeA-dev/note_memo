@@ -4,17 +4,20 @@ from __future__ import annotations
 
 import datetime as _dt
 
-from PySide6.QtCore import QEvent, QPointF, QTimer, QUrl, Qt, Signal
+from PySide6.QtCore import QEvent, QPointF, QRectF, QTimer, QUrl, Qt, Signal
 from PySide6.QtGui import (
     QColor,
     QDesktopServices,
+    QFont,
     QImage,
     QPainter,
     QPen,
+    QPolygonF,
     QTextCursor,
 )
 from PySide6.QtWidgets import QTextEdit
 
+from . import folding
 from . import formatting as fmt
 from . import serializer, storage, theme
 
@@ -34,6 +37,7 @@ class NoteEditor(QTextEdit):
 
     imagePasted = Signal()
     filesDropped = Signal(list)
+    notice = Signal(str)            # 상태 표시줄에 잠깐 보여줄 안내
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -61,7 +65,18 @@ class NoteEditor(QTextEdit):
         self._refit_timer.setInterval(150)
         self._refit_timer.timeout.connect(self._refit_images)
 
-        self.document().contentsChanged.connect(self._refresh_check_styles)
+        self._hover_fold = -1           # 마우스가 올라간 화살표 줄의 문단 번호
+        self._last_visible_pos = 0
+        self.viewport().setMouseTracking(True)
+        # 어긋난 구역은 편집이 완전히 끝난 다음에 고친다. 편집 도중에 끼어들면
+        # Qt 가 하던 작업이 꼬인다.
+        self._fold_timer = QTimer(self)
+        self._fold_timer.setSingleShot(True)
+        self._fold_timer.setInterval(0)
+        self._fold_timer.timeout.connect(self._repair_folds)
+
+        self.document().contentsChanged.connect(self._on_contents_changed)
+        self.cursorPositionChanged.connect(self._leave_hidden_block)
 
     # --- 상태 --------------------------------------------------------
 
@@ -159,6 +174,16 @@ class NoteEditor(QTextEdit):
         # 블록에 글자를 채워 넣어서 **구분선이 사라진다**.
         fmt.open_line_above_divider(self)
 
+        block = self.document().findBlock(self.textCursor().selectionStart())
+        first, role = block.blockNumber(), fmt.read_fold(block)
+        if role in fmt.FOLD_HEADS:
+            role = None                             # 화살표 줄까지 골라 덮어쓰면 접기를 푼다
+        self._insert_text_or_rich(source)
+        folding.mark_pasted(
+            self.document(), first, self.textCursor().block().blockNumber(), role
+        )
+
+    def _insert_text_or_rich(self, source) -> None:
         if source.hasFormat(RICH_MIME) and not self._force_plain:
             super().insertFromMimeData(source)      # 앱 내부 복사 - 서식 유지
             self._adopt_foreign_images()
@@ -187,8 +212,9 @@ class NoteEditor(QTextEdit):
         # 구분선 줄에서는 구분선 **위에** 넣는다. 그냥 두면 insertBlock() 이 구분선
         # 서식을 물려줘서, 구분선이 위에 남고 스샷이 그 아래로 떨어진다. 구분선을
         # 미리 그어 놓고 위를 채우는 쓰기 방식이 깨진다. Enter 와 같은 규칙이다.
+        # 접기 화살표 줄에서도 같다.
         if fmt.open_line_above_divider(self):
-            cursor = self.textCursor()
+            cursor.setPosition(self.textCursor().position())
         block_type, _ = fmt.read_block_type(cursor.block())
         if cursor.block().text() or block_type != fmt.TEXT:
             cursor.insertBlock()                    # 이미지는 항상 독립 문단으로
@@ -196,7 +222,7 @@ class NoteEditor(QTextEdit):
             cursor, name, image, self.content_width(), self.devicePixelRatioF()
         )
         cursor.insertBlock()                        # 스샷 뒤에 바로 이어서 타이핑
-        cursor.setBlockFormat(fmt.block_format(fmt.TEXT))
+        fmt.restyle(cursor, fmt.TEXT)
         cursor.setCharFormat(fmt.char_format())
         cursor.endEditBlock()
 
@@ -306,12 +332,148 @@ class NoteEditor(QTextEdit):
         return text_left - MARKER_HIT_WIDTH <= pos.x() < text_left
 
     def mousePressEvent(self, event) -> None:  # noqa: N802
+        if event.button() == Qt.MouseButton.LeftButton:
+            head = self._fold_head_at(event.position())
+            if head is not None:
+                folding.toggle_open(self, head)
+                event.accept()
+                return
         if event.button() == Qt.MouseButton.LeftButton and self._marker_rect_hit(event.position().toPoint()):
             fmt.toggle_checked(self.cursorForPosition(event.position().toPoint()).block())
             self._refresh_check_styles()
             event.accept()
             return
         super().mousePressEvent(event)
+
+    # --- 구역 접기 ---------------------------------------------------
+
+    def toggle_fold_region(self) -> None:
+        """선택한 줄을 접기 구역으로 묶거나, 구역 안이면 해제한다."""
+        message = folding.toggle_region(self)
+        if message:
+            self.notice.emit(message)
+
+    def _on_contents_changed(self) -> None:
+        folding.sync_visibility(self.document())    # 되돌리기는 숨김 상태를 모른다
+        self._refresh_check_styles()
+        self._fold_timer.start()
+
+    def _repair_folds(self) -> None:
+        # 되돌리는 중에 정리하면 되돌린 것이 도로 생겨 Ctrl+Z 가 거기서 막힌다.
+        if not self.document().isRedoAvailable():
+            folding.repair(self.document())
+        self._leave_hidden_block()
+
+    def _leave_hidden_block(self) -> None:
+        """커서가 접힌 내용 안으로 들어가면 가던 방향의 보이는 줄로 내보낸다."""
+        cursor = self.textCursor()
+        block = cursor.block()
+        if block.isVisible():
+            self._last_visible_pos = cursor.position()
+            return
+        forward = cursor.position() > self._last_visible_pos
+        target = block
+        while forward and target.isValid() and not target.isVisible():
+            target = target.next()
+        if forward and target.isValid():
+            position = target.position()
+        else:
+            head = folding.head_of(block)
+            if head is None:
+                return
+            position = head.position()
+        mode = (QTextCursor.MoveMode.KeepAnchor if cursor.hasSelection()
+                else QTextCursor.MoveMode.MoveAnchor)
+        cursor.setPosition(position, mode)
+        self.setTextCursor(cursor)
+
+    def _block_rect(self, block) -> QRectF:
+        """문단이 화면에서 차지하는 자리 (여백 제외, viewport 좌표)."""
+        rect = self.document().documentLayout().blockBoundingRect(block)
+        return rect.translated(
+            -self.horizontalScrollBar().value(), -self.verticalScrollBar().value()
+        )
+
+    def _fold_row_rect(self, head) -> QRectF:
+        left = float(self.document().documentMargin())
+        top = self._block_rect(head).top()
+        return QRectF(left - 4, top, self.content_width() + 4, fmt.FOLD_ROW_HEIGHT)
+
+    def _fold_head_at(self, pos):
+        for head in folding.heads(self.document()):
+            if self._fold_row_rect(head).contains(QPointF(pos)):
+                return head
+        return None
+
+    def mouseMoveEvent(self, event) -> None:  # noqa: N802
+        super().mouseMoveEvent(event)
+        dragging = event.buttons() != Qt.MouseButton.NoButton
+        self._set_hover_fold(None if dragging else self._fold_head_at(event.position()))
+
+    def viewportEvent(self, event) -> bool:  # noqa: N802
+        if event.type() == QEvent.Type.Leave:
+            self._set_hover_fold(None)
+        return super().viewportEvent(event)
+
+    def _set_hover_fold(self, head) -> None:
+        number = -1 if head is None else head.blockNumber()
+        if number == self._hover_fold:
+            return
+        self._hover_fold = number
+        self.viewport().setCursor(
+            Qt.CursorShape.IBeamCursor if head is None else Qt.CursorShape.PointingHandCursor
+        )
+        self.viewport().update()
+
+    def _paint_folds(self) -> None:
+        """화살표 줄과, 펼친 내용 왼쪽의 세로선."""
+        heads = folding.heads(self.document())
+        if not heads:
+            return
+        painter = QPainter(self.viewport())
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        font = QFont(theme.body_font())
+        font.setPointSizeF(theme.BODY_PT - 1.5)
+        painter.setFont(font)
+
+        for head in heads:
+            row = self._fold_row_rect(head)
+            is_open = fmt.read_fold(head) == fmt.FOLD_OPEN
+            if head.blockNumber() == self._hover_fold:
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(QColor(theme.PALETTE["accent_soft"]))
+                painter.drawRoundedRect(row, 5, 5)
+
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(theme.PALETTE["accent"]))
+            x, y = row.left() + 10, row.center().y()
+            if is_open:
+                points = [QPointF(x - 4.5, y - 2.5), QPointF(x + 4.5, y - 2.5), QPointF(x, y + 3.5)]
+            else:
+                points = [QPointF(x - 2.5, y - 4.5), QPointF(x - 2.5, y + 4.5), QPointF(x + 3.5, y)]
+            painter.drawPolygon(QPolygonF(points))
+
+            painter.setPen(QColor(theme.PALETTE["fold_text"]))
+            painter.drawText(
+                row.adjusted(22, 0, 0, 0),
+                int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft),
+                "접기" if is_open else folding.summary(head),
+            )
+
+            contents = folding.contents_of(head) if is_open else []
+            if contents:
+                pen = QPen(QColor(theme.PALETTE["fold_line"]))
+                pen.setWidthF(2.0)
+                pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+                painter.setPen(pen)
+                line_x = float(self.document().documentMargin()) - 14
+                painter.drawLine(
+                    QPointF(line_x, row.top() + 4),
+                    QPointF(line_x, self._block_rect(contents[-1]).bottom()),
+                )
+        painter.end()
+
+    # --- 그리기 ------------------------------------------------------
 
     def _refresh_check_styles(self) -> None:
         """완료된 항목을 흐린 취소선으로 보이게 한다.
@@ -340,6 +502,7 @@ class NoteEditor(QTextEdit):
     def paintEvent(self, event) -> None:  # noqa: N802
         super().paintEvent(event)
         self._paint_dividers()
+        self._paint_folds()
 
     def _paint_dividers(self) -> None:
         """구분선 블록의 가로선을 본문 폭에 맞춰 그린다."""
@@ -355,7 +518,7 @@ class NoteEditor(QTextEdit):
         block = doc.begin()
         while block.isValid():
             block_type, _ = fmt.read_block_type(block)
-            if block_type == fmt.DIVIDER and not block.text():
+            if block_type == fmt.DIVIDER and not block.text() and block.isVisible():
                 center_y = float(self.cursorRect(QTextCursor(block)).center().y())
                 if -20 <= center_y <= viewport_h + 20:
                     style = fmt.read_divider_style(block)
@@ -447,6 +610,19 @@ class NoteEditor(QTextEdit):
                 if fmt.try_empty_line_enter(self):
                     return
 
+        if event.key() in (Qt.Key.Key_Delete, Qt.Key.Key_Backspace):
+            if folding.guard_delete(self, event.key(), bool(ctrl)):
+                return
+
+        if not ctrl and event.text() and event.text().isprintable():
+            if fmt.open_line_above_fold(self):
+                cur = self.textCursor()
+                cur.joinPreviousEditBlock()         # 줄 열기와 글자를 한 번에 되돌린다
+                cur.insertText(event.text(), self.currentCharFormat())
+                cur.endEditBlock()
+                self.setTextCursor(cur)
+                return
+
         # 구분선 블록에서 글자를 입력하면 일반 본문 문단으로 전환
         cur = self.textCursor()
         cur_block = cur.block()
@@ -457,13 +633,24 @@ class NoteEditor(QTextEdit):
             and event.text()
             and event.text().isprintable()
         ):
-            cur.setBlockFormat(fmt.block_format(fmt.TEXT))
+            fmt.restyle(cur, fmt.TEXT)
             cur.setCharFormat(fmt.char_format())
             self.setTextCursor(cur)
 
         super().keyPressEvent(event)
 
+    def inputMethodEvent(self, event) -> None:  # noqa: N802
+        """한글은 keyPressEvent 를 거치지 않고 여기로 들어온다."""
+        if event.preeditString() or event.commitString():
+            fmt.open_line_above_fold(self)
+        super().inputMethodEvent(event)
+
     def mouseDoubleClickEvent(self, event) -> None:  # noqa: N802
+        head = self._fold_head_at(event.position())
+        if head is not None:           # 빠르게 두 번 누르면 두 번 접었다 편 것
+            folding.toggle_open(self, head)
+            event.accept()
+            return
         cursor = self.cursorForPosition(event.position().toPoint())
         name = self._image_name_at(cursor)
         if name:

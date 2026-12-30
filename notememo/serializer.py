@@ -13,6 +13,7 @@ from typing import Any, Callable
 from PySide6.QtCore import QUrl
 from PySide6.QtGui import QImage, QTextCursor, QTextDocument, QTextImageFormat
 
+from . import folding
 from . import formatting as fmt
 from . import theme
 from .formatting import IMAGE, TEXT, TODO
@@ -69,7 +70,7 @@ def insert_image_paragraph(
     indent: int = 0,
 ) -> None:
     """이미지 하나만 있는 문단을 만든다 (붙여넣기 경로)."""
-    cursor.setBlockFormat(fmt.block_format(TEXT, image=True, align=align, indent=indent))
+    fmt.restyle(cursor, TEXT, image=True, align=align, indent=indent)
     insert_image_run(cursor, name, image, max_width, dpr)
 
 
@@ -127,10 +128,15 @@ def document_to_blocks(doc: QTextDocument) -> list[dict[str, Any]]:
             fmt.read_indent(block),
             runs,
             style=fmt.read_divider_style(block) if block_type == fmt.DIVIDER else fmt.DEFAULT_DIVIDER_STYLE,
+            fold=fmt.read_fold(block),
         ))
         block = block.next()
 
-    return _trim_trailing_empty(out)
+    # 편집 직후라 아직 바로잡지 못한 구역이 있어도 파일에는 올바르게 적는다.
+    for item, role in zip(out, folding.clean_roles([b.get("fold") for b in out])):
+        if role is None:
+            item.pop("fold", None)
+    return _trim_trailing_empty(folding.split_old_titles(out))
 
 
 def _make_block(
@@ -140,8 +146,11 @@ def _make_block(
     indent: int,
     runs: list[dict],
     style: str = fmt.DEFAULT_DIVIDER_STYLE,
+    fold: str | None = None,
 ) -> dict[str, Any]:
     block: dict[str, Any] = {"type": block_type}
+    if fold:
+        block["fold"] = fold
     if block_type == fmt.DIVIDER:
         if style != fmt.DEFAULT_DIVIDER_STYLE:
             block["style"] = style
@@ -173,9 +182,10 @@ def _is_empty(block: dict[str, Any]) -> bool:
 def _trim_trailing_empty(blocks: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """끝에 남은 빈 문단을 잘라낸다.
 
-    체크박스와 목록은 사용자가 일부러 만든 구조라서 비어 있어도 남긴다.
+    체크박스와 목록, 접기 구역은 사용자가 일부러 만든 구조라서 비어 있어도 남긴다.
     """
-    while blocks and blocks[-1].get("type") == TEXT and _is_empty(blocks[-1]):
+    while (blocks and blocks[-1].get("type") == TEXT and _is_empty(blocks[-1])
+           and not blocks[-1].get("fold")):
         blocks.pop()
     return blocks
 
@@ -205,8 +215,15 @@ def blocks_to_document(
     cursor = QTextCursor(doc)
     cursor.beginEditBlock()
 
+    blocks = folding.split_old_titles(blocks)
+    roles = folding.clean_roles([block.get("fold") for block in blocks])
+    if roles and roles[-1] is not None:
+        # 구역이 노트 끝에 있으면 그 아래에 이어 쓸 보통 줄이 있어야 한다.
+        blocks = [*blocks, {"type": TEXT, "runs": []}]
+        roles.append(None)
+
     first = True
-    for raw in blocks:
+    for raw, role in zip(blocks, roles):
         block = normalize_block(raw)
         if not first:
             cursor.insertBlock()
@@ -221,6 +238,7 @@ def blocks_to_document(
             align=block.get("align", fmt.LEFT),
             indent=fmt.clamp_indent(block.get("indent")),
             divider_style=block.get("style", fmt.DEFAULT_DIVIDER_STYLE),
+            fold=role,
         ))
         if block_type in fmt.LIST_TYPES:
             cursor.createList(fmt.list_format())
@@ -249,5 +267,6 @@ def blocks_to_document(
                 cursor.insertText(text, fmt.char_format(**fmt.flags_to_kwargs(run)))
 
     cursor.endEditBlock()
+    folding.sync_visibility(doc)
     doc.clearUndoRedoStacks()
     doc.setModified(False)

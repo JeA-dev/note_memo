@@ -71,6 +71,40 @@ def seed_attachments() -> None:
     )
 
 
+def fold_shots(app, window) -> list[Path]:
+    """접기 구역의 접은 모습과 펼친 모습. 같은 자리를 같은 크기로 잘라 나란히 비교한다."""
+    import datetime as _dt
+
+    from notememo import config, storage
+
+    saved = []
+    for days, state in ((10, "closed"), (11, "open")):
+        date = sample.TODAY - _dt.timedelta(days=days)
+        directory = config.image_dir(date)
+        directory.mkdir(parents=True, exist_ok=True)
+        sample.fake_screenshot().scaledToWidth(
+            430, Qt.TransformationMode.SmoothTransformation
+        ).save(str(directory / "shot.png"), "PNG")
+        storage.save_note(date, storage.Note("접기", [
+            {"type": "text", "runs": [{"text": "배포 장애 기록", "b": True, "sz": 22}]},
+            {"type": "text", "fold": state, "runs": []},
+            {"type": "text", "fold": "in", "runs": [{"text": "캐시 무효화 단계가 빠져 있었다"}]},
+            {"type": "todo", "fold": "in", "checked": False, "runs": [{"text": "알림 임계값 조정"}]},
+            {"type": "text", "fold": "in", "runs": [{"image": "shot.png"}]},
+            {"type": "text", "runs": [{"text": "오후 회의 메모"}]},
+        ]))
+        window.go_to(date)
+        app.processEvents()
+        window.editor._refit_images()
+        app.processEvents()
+        path = OUT / f"screenshot-fold-{state}.png"
+        ratio = window.devicePixelRatioF()
+        shot = window.editor.viewport().grab().toImage()
+        shot.copy(0, int(20 * ratio), int(520 * ratio), int(400 * ratio)).save(str(path), "PNG")
+        saved.append(path)
+    return saved
+
+
 def main() -> int:
     app = QApplication(sys.argv)
     font = QFont()
@@ -125,6 +159,8 @@ def main() -> int:
         Qt.TransformationMode.SmoothTransformation,
     ).save(str(path), "PNG")
     saved.append(path)
+
+    saved.extend(fold_shots(app, window))
 
     window.close()
     for path in saved:

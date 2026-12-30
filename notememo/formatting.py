@@ -39,6 +39,17 @@ DIVIDER = "divider"
 DIVIDER_PROP = QTextFormat.Property.UserProperty + 10
 DIVIDER_STYLE_PROP = QTextFormat.Property.UserProperty + 11
 
+# 구역 접기에서 문단이 맡은 역할. 구역 자체는 folding.py 가 다룬다.
+FOLD_PROP = QTextFormat.Property.UserProperty + 20
+FOLD_OPEN = "open"          # 화살표 줄, 펼친 상태
+FOLD_CLOSED = "closed"      # 화살표 줄, 접힌 상태
+FOLD_IN = "in"              # 구역 안의 내용
+FOLD_HEADS = (FOLD_OPEN, FOLD_CLOSED)
+FOLD_ROLES = (FOLD_OPEN, FOLD_CLOSED, FOLD_IN)
+# 화살표 줄은 구분선처럼 빈 문단이고, 화살표와 요약은 에디터가 그린다. 전체 선택 후
+# 글자 크기를 바꿔도 줄 높이가 변하지 않게 고정한다.
+FOLD_ROW_HEIGHT = 24
+
 DEFAULT_DIVIDER_STYLE = "dashed"
 DIVIDER_STYLES = [
     ("dashed", "점선 구분선  (---)"),
@@ -175,11 +186,20 @@ def block_format(
     align: str = LEFT,
     indent: int = 0,
     divider_style: str = DEFAULT_DIVIDER_STYLE,
+    fold: str | None = None,
 ) -> QTextBlockFormat:
     proportional = QTextBlockFormat.LineHeightTypes.ProportionalHeight.value
     fmt = QTextBlockFormat()
     fmt.setAlignment(ALIGNMENTS.get(align, ALIGNMENTS[LEFT]))
     fmt.setIndent(clamp_indent(indent))
+    if fold in FOLD_ROLES:
+        fmt.setProperty(FOLD_PROP, fold)
+    if fold in FOLD_HEADS:
+        head = QTextBlockFormat()
+        head.setProperty(FOLD_PROP, fold)
+        head.setLineHeight(FOLD_ROW_HEIGHT, QTextBlockFormat.LineHeightTypes.FixedHeight.value)
+        head.setBottomMargin(12)
+        return head
     if block_type == DIVIDER:
         fmt.setProperty(
             QTextFormat.Property.BlockTrailingHorizontalRulerWidth,
@@ -207,6 +227,26 @@ def block_format(
     else:
         fmt.setMarker(_MARKER.NoMarker)
     return fmt
+
+
+def read_fold(block) -> str | None:
+    """접기 구역에서 맡은 역할. 구역 밖이면 None."""
+    role = block.blockFormat().property(FOLD_PROP)
+    return role if role in FOLD_ROLES else None
+
+
+def restyle(cursor: QTextCursor, block_type: str, **kwargs) -> None:
+    """문단 서식을 갈아끼우되 접기 역할은 지킨다.
+
+    block_format() 을 그냥 넣으면 역할이 지워져, 구역 안에서 체크박스를 켜거나
+    스샷을 넣는 순간 그 줄부터 구역에서 떨어져 나간다.
+    """
+    cursor.setBlockFormat(block_format(block_type, fold=read_fold(cursor.block()), **kwargs))
+
+
+def has_fixed_height(block) -> bool:
+    fixed = QTextBlockFormat.LineHeightTypes.FixedHeight.value
+    return block.blockFormat().lineHeightType() == fixed
 
 
 def read_block_type(block) -> tuple[str, bool]:
@@ -266,7 +306,7 @@ def step_indent(editor, delta: int) -> None:
     worker.setPosition(block.position())
     worker.beginEditBlock()
     while block.isValid():
-        if read_block_type(block)[0] != DIVIDER:
+        if read_block_type(block)[0] != DIVIDER and read_fold(block) not in FOLD_HEADS:
             only_indent = QTextBlockFormat()
             only_indent.setIndent(clamp_indent(read_indent(block) + delta))
             worker.setPosition(block.position())
@@ -333,6 +373,11 @@ def apply_block_type(
     worker.setPosition(block.position())
     worker.beginEditBlock()
     while block.isValid():
+        if read_fold(block) in FOLD_HEADS:
+            if block == last:
+                break
+            block = block.next()
+            continue
         keep_checked = checked
         if block_type == TODO and not checked:
             # 이미 체크된 항목을 다시 체크박스로 지정할 때 상태를 유지한다.
@@ -349,7 +394,8 @@ def apply_block_type(
         worker.setPosition(block.position())
         # setBlockFormat이 리스트 연결(objectIndex)을 지우므로 반드시 createList보다 먼저.
         worker.setBlockFormat(
-            block_format(block_type, keep_checked, align=align, indent=indent)
+            block_format(block_type, keep_checked, align=align, indent=indent,
+                         fold=read_fold(block))
         )
         if block_type in LIST_TYPES:
             worker.createList(list_format())
@@ -383,6 +429,7 @@ def _merge(editor, fmt: QTextCharFormat) -> None:
     갱신해야 목록 불릿(●) 크기가 본문 글자 크기와 어긋나지 않고, 첫 글자를 지우거나
     목록을 시작할 때 이전 문단의 서식(큰 글자 등)으로 되돌아가지 않는다.
     """
+    open_line_above_fold(editor)
     cursor = editor.textCursor()
     cursor.beginEditBlock()
     if not cursor.hasSelection():
@@ -501,6 +548,7 @@ def step_size(editor, delta: int) -> None:
 
 def toggle_block_type(editor, block_type: str) -> None:
     """이미 그 타입이면 본문으로 되돌린다."""
+    open_line_above_fold(editor)
     cursor = editor.textCursor()
     saved_kwargs = flags_to_kwargs(read_char_flags(editor.currentCharFormat()))
     if not cursor.hasSelection() and not cursor.block().text():
@@ -538,6 +586,8 @@ def insert_divider(editor, style: str = DEFAULT_DIVIDER_STYLE) -> None:
     """커서 위치에 구분선을 삽입하고 바로 아래에 본문 문단을 생성하여 입력을 이어간다."""
     cursor = editor.textCursor()
     cursor.beginEditBlock()
+    if open_line_above_fold(editor):
+        cursor.setPosition(editor.textCursor().position())
     block = cursor.block()
     block_type, _ = read_block_type(block)
 
@@ -545,13 +595,13 @@ def insert_divider(editor, style: str = DEFAULT_DIVIDER_STYLE) -> None:
     if block.text() or block_type != TEXT:
         cursor.insertBlock()
 
-    cursor.setBlockFormat(block_format(DIVIDER, divider_style=style))
+    restyle(cursor, DIVIDER, divider_style=style)
     if cursor.block().textList() is not None:
         cursor.block().textList().remove(cursor.block())
 
     # 구분선 바로 아래에 일반 본문 줄을 만들어 이어서 타이핑할 수 있게 한다.
     cursor.insertBlock()
-    cursor.setBlockFormat(block_format(TEXT))
+    restyle(cursor, TEXT)
     cursor.setCharFormat(char_format())
     cursor.endEditBlock()
 
@@ -632,6 +682,7 @@ def insert_star_run(cursor: QTextCursor, star_type: str = "sketch", size: int | 
 
 def insert_red_star(editor, star_type: str = "sketch") -> None:
     """커서 위치(또는 선택 앞)에 손글씨 스케치 느낌의 빨간 별표를 삽입한다."""
+    open_line_above_fold(editor)
     cursor = editor.textCursor()
     cursor.beginEditBlock()
     cur_sz = current_size(editor)
@@ -687,9 +738,9 @@ def try_autoformat(editor) -> bool:
         )
         cursor.removeSelectedText()
         if block_type == DIVIDER:
-            cursor.setBlockFormat(block_format(DIVIDER))
+            restyle(cursor, DIVIDER)
             cursor.insertBlock()
-            cursor.setBlockFormat(block_format(TEXT))
+            restyle(cursor, TEXT)
             cursor.setCharFormat(char_format(**saved_kwargs))
         else:
             cursor.setCharFormat(char_format(**saved_kwargs))
@@ -731,7 +782,7 @@ def try_empty_line_enter(editor) -> bool:
 
 
 def open_line_above_divider(editor) -> bool:
-    """커서가 구분선 줄이면 그 **위에** 빈 본문 줄을 만들고 커서를 옮긴다.
+    """커서가 구분선이나 접기 화살표 줄이면 그 **위에** 빈 본문 줄을 만들고 커서를 옮긴다.
 
     구분선은 '빈 블록 + 블록 서식' 이라서 Qt 기본 동작에 맡기면 블록을 쪼개면서
     구분선 서식까지 복제한다. 그래서 구분선이 하나 더 생기고, 한 번 더 누르면
@@ -746,10 +797,11 @@ def open_line_above_divider(editor) -> bool:
     if cursor.hasSelection():
         return False
     block = cursor.block()
-    if read_block_type(block)[0] != DIVIDER:
+    is_fold = read_fold(block) in FOLD_HEADS
+    if read_block_type(block)[0] != DIVIDER and not is_fold:
         return False
 
-    style = read_divider_style(block)
+    block_fmt = QTextBlockFormat(block.blockFormat())
     doc = editor.document()
     number = block.blockNumber()
 
@@ -759,11 +811,10 @@ def open_line_above_divider(editor) -> bool:
     worker.beginEditBlock()
     worker.insertBlock()
     above = QTextCursor(doc.findBlockByNumber(number))
-    above.setBlockFormat(block_format(TEXT))
+    # 구분선은 구역 안에 있을 수 있어 역할을 물려주고, 화살표 줄 위는 구역 밖이다.
+    above.setBlockFormat(block_format(TEXT, fold=None if is_fold else read_fold(above.block())))
     above.setBlockCharFormat(char_format())
-    QTextCursor(doc.findBlockByNumber(number + 1)).setBlockFormat(
-        block_format(DIVIDER, divider_style=style)
-    )
+    QTextCursor(doc.findBlockByNumber(number + 1)).setBlockFormat(block_fmt)
     worker.endEditBlock()
 
     moved = QTextCursor(doc)
@@ -772,6 +823,13 @@ def open_line_above_divider(editor) -> bool:
     editor.setCurrentCharFormat(char_format())
     editor.ensureCursorVisible()
     return True
+
+
+def open_line_above_fold(editor) -> bool:
+    """커서가 접기 화살표 줄일 때만 위에 줄을 연다. 구분선 줄은 건드리지 않는다."""
+    if read_fold(editor.textCursor().block()) not in FOLD_HEADS:
+        return False
+    return open_line_above_divider(editor)
 
 
 def try_divider_enter(editor) -> bool:
@@ -795,9 +853,9 @@ def try_divider_autoformat_on_enter(editor) -> bool:
     cursor.movePosition(QTextCursor.MoveOperation.StartOfBlock)
     cursor.movePosition(QTextCursor.MoveOperation.EndOfBlock, QTextCursor.MoveMode.KeepAnchor)
     cursor.removeSelectedText()
-    cursor.setBlockFormat(block_format(DIVIDER))
+    restyle(cursor, DIVIDER)
     cursor.insertBlock()
-    cursor.setBlockFormat(block_format(TEXT))
+    restyle(cursor, TEXT)
     cursor.setCharFormat(char_format(**saved_kwargs))
     cursor.endEditBlock()
     editor.setTextCursor(cursor)

@@ -15,8 +15,9 @@ from PySide6.QtGui import (
     QPixmap,
     QPolygonF,
 )
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QMenu, QToolButton, QWidget
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QMenu, QToolButton, QVBoxLayout, QWidget
 
+from . import folding
 from . import formatting as fmt
 from . import theme
 from .layout import ColumnRow
@@ -127,6 +128,17 @@ def _divider_icon(style: str, color: str) -> QPixmap:
         pen.setStyle(Qt.PenStyle.DashLine)
         painter.setPen(pen)
         painter.drawLine(QPointF(1.5, 8.0), QPointF(14.5, 8.0))
+    painter.end()
+    return pixmap
+
+
+def _fold_icon(color: str) -> QPixmap:
+    """윗줄 + 그 아래 화살표. 접기 구역의 생김새 그대로."""
+    pixmap, painter = _canvas()
+    painter.setBrush(QColor(color))
+    painter.drawRoundedRect(QRectF(1.5, 2.2, 13.0, 2.6), 1.0, 1.0)
+    painter.drawPolygon([QPointF(2.2, 7.6), QPointF(2.2, 13.8), QPointF(6.4, 10.7)])
+    painter.drawRoundedRect(QRectF(8.4, 9.8, 6.1, 1.8), 0.9, 0.9)
     painter.end()
     return pixmap
 
@@ -263,7 +275,7 @@ class _StrikeButton(QToolButton):
 
 
 class FormatToolbar(ColumnRow):
-    """에디터에 붙어 동작하는 얇은 서식 바."""
+    """에디터에 붙어 동작하는 두 줄짜리 서식 바."""
 
     saveRequested = Signal()
     attachRequested = Signal()
@@ -278,31 +290,37 @@ class FormatToolbar(ColumnRow):
         self._last_star_type = "sketch"
         self._last_star_filled = False
 
-        layout = self.row
-        layout.setSpacing(2)
+        # 윗줄은 글자 꾸미기, 아랫줄은 줄과 구역 다루기.
+        self.top_row, self.bottom_row = QHBoxLayout(), QHBoxLayout()
+        lines = QVBoxLayout()
+        lines.setSpacing(4)
+        for line in (self.top_row, self.bottom_row):
+            line.setSpacing(4)
+            lines.addLayout(line)
+        self.row.addLayout(lines)
 
         self.font = self._build_font_button()
-        layout.addWidget(self.font)
         self.size = self._build_size_button()
-        layout.addWidget(self.size)
-        layout.addWidget(self._separator())
-
         self.bold = self._button("B", "굵게  (Ctrl+B)", lambda: fmt.toggle_bold(editor), bold=True)
         self.italic = self._button("I", "기울임  (Ctrl+I)", lambda: fmt.toggle_italic(editor), italic=True)
         self.underline = self._button("U", "밑줄  (Ctrl+U)", lambda: fmt.toggle_underline(editor), underline=True)
         self.strike = self._button(
             "S", "취소선  (Ctrl+Shift+X)", lambda: fmt.toggle_strike(editor), cls=_StrikeButton
         )
-        for button in (self.bold, self.italic, self.underline, self.strike):
-            layout.addWidget(button)
-        layout.addWidget(self._separator())
-
         self.highlight = self._build_highlight_button()
         self.star = self._build_star_button()
-        layout.addWidget(self.highlight)
-        layout.addWidget(self.star)
-        layout.addWidget(self._separator())
+        self.attach = self._build_attach_button()
+        self.save = self._build_save_button()
+        self._fill(self.top_row, [
+            [self.font, self.size],
+            [self.bold, self.italic, self.underline, self.strike],
+            [self.highlight, self.star],
+        ])
+        self.top_row.addStretch(1)
+        self.top_row.addWidget(self.attach)
+        self.top_row.addWidget(self.save)
 
+        self.fold = self._icon_button(_fold_icon, "", editor.toggle_fold_region)
         self.todo = self._icon_button(
             _check_icon, "체크박스  (Ctrl+Shift+C)", lambda: self._block(fmt.TODO)
         )
@@ -310,14 +328,7 @@ class FormatToolbar(ColumnRow):
             _list_icon, "목록  (Ctrl+Shift+8)", lambda: self._block(fmt.BULLET)
         )
         self.divider = self._build_divider_button()
-        layout.addWidget(self.todo)
-        layout.addWidget(self.bullet)
-        layout.addWidget(self.divider)
-        layout.addWidget(self._separator())
-
         self.align = self._build_align_button()
-        layout.addWidget(self.align)
-
         self.outdent = self._action_icon(
             lambda c: _indent_icon(c, outward=True),
             "내어쓰기  (Shift+Tab)", lambda: self.step_indent(-1),
@@ -325,21 +336,52 @@ class FormatToolbar(ColumnRow):
         self.indent = self._action_icon(
             _indent_icon, "들여쓰기  (Tab)", lambda: self.step_indent(1)
         )
-        layout.addWidget(self.outdent)
-        layout.addWidget(self.indent)
-        layout.addStretch(1)
+        # 접기는 다른 메모앱에서 보기 드문 기능이라 맨 앞에 둔다.
+        self._fill(self.bottom_row, [
+            [self.fold],
+            [self.todo, self.bullet, self.divider],
+            [self.align, self.outdent, self.indent],
+        ])
+        self.bottom_row.addStretch(1)
 
-        self.attach = self._build_attach_button()
-        layout.addWidget(self.attach)
-
-        self.save = self._build_save_button()
-        layout.addWidget(self.save)
+        # 아이콘만으로는 뜻을 알기 어려워 아랫줄에는 이름을 붙인다. (이름, 펼침 표시)
+        self._labels = {
+            self.fold: ("접기", ""), self.todo: ("체크박스", ""), self.bullet: ("목록", ""),
+            self.divider: ("구분선", CARET), self.align: ("정렬", CARET),
+            self.outdent: ("내어쓰기", ""), self.indent: ("들여쓰기", ""),
+        }
+        for button in self._labels:
+            button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self._labeled = None
+        self._show_labels(True)
+        self._labeled_width = 0
 
         editor.currentCharFormatChanged.connect(self.sync)
         editor.cursorPositionChanged.connect(self.sync)
         self.sync()
 
     # --- 구성 --------------------------------------------------------
+
+    def _fill(self, line: QHBoxLayout, groups: list[list[QWidget]]) -> None:
+        for i, group in enumerate(groups):
+            if i:
+                line.addWidget(self._separator())
+            for widget in group:
+                line.addWidget(widget)
+
+    def _show_labels(self, on: bool) -> None:
+        if on == self._labeled:
+            return
+        self._labeled = on
+        for button, (name, caret) in self._labels.items():
+            button.setText(f" {name} {caret}".rstrip() if on else caret)
+
+    def resizeEvent(self, event) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        # 창이 좁으면 이름이 '체…' 처럼 잘린다. 잘린 이름보다 아이콘만 있는 편이 낫다.
+        if self._labeled:               # 스타일이 입혀진 뒤에야 실제 폭을 알 수 있다
+            self._labeled_width = self.bottom_row.sizeHint().width()
+        self._show_labels(self.width() - 2 * self._pad >= self._labeled_width)
 
     def _icon_button(self, draw, tip, slot):
         """직접 그린 아이콘만 있는 토글 버튼.
@@ -642,6 +684,12 @@ class FormatToolbar(ColumnRow):
         block_type, _ = fmt.read_block_type(block)
         self._set_toggle(self.todo, block_type == fmt.TODO)
         self._set_toggle(self.bullet, block_type == fmt.BULLET)
+        in_fold = folding.head_of(block) is not None
+        self._set_toggle(self.fold, in_fold)
+        self.fold.setToolTip(
+            "접기 해제  (Ctrl+Shift+F)" if in_fold
+            else "접기  (Ctrl+Shift+F)\n선택한 줄을 모두 접어 한 줄로 줄입니다"
+        )
 
         # 커서가 놓인 문단의 정렬을 아이콘에 반영한다.
         align = fmt.read_align(block)

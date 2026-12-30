@@ -12,6 +12,8 @@ PALETTE = {
     "ink_faint": "#B3AA9C",
     "accent": "#8C6A4A",
     "accent_soft": "#EFE3D0",
+    "fold_line": "#D9CBB6",     # 펼친 구역의 세로선
+    "fold_text": "#746A5E",     # 화살표 줄의 글자
     "hover": "#E9E1D4",
 }
 
@@ -229,9 +231,8 @@ QToolButton#FmtButton {{
     border: none;
     border-radius: 6px;
     color: {p['ink_soft']};
-    /* 툴바 버튼이 18개라 좌우 여백이 1px 만 늘어도 36px 이 불어난다. 7px 이던
-       시절에는 기본 창 크기(1100px)에서도 글자가 '...' 로 잘렸다. 여기를 줄이면
-       잘림이 사라지므로 함부로 키우지 말 것. */
+    /* 여백을 키우면 버튼 수만큼 불어난다. 아랫줄은 이름까지 있어 자리가 빠듯하니
+       기본 창 크기(1100px)에서 이름이 다 보이는지 test_font 로 확인할 것. */
     padding: 0 4px;
     font-size: 12px;
     min-width: 16px;

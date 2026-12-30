@@ -65,6 +65,7 @@ class MainWindow(QMainWindow):
 
         self.editor.textChanged.connect(self._mark_dirty)
         self.editor.filesDropped.connect(self.handle_files_dropped)
+        self.editor.notice.connect(self.status.setText)
         self.header.titleEdited.connect(self._mark_dirty)
         self.header.titleCommitted.connect(self.editor.setFocus)
         self.header.deleteRequested.connect(lambda: self.confirm_and_delete_note(self.editor.date))
@@ -149,6 +150,7 @@ class MainWindow(QMainWindow):
             ("Ctrl+0", lambda: self.toolbar.apply_size(theme.BODY_PT)),
             ("Ctrl+Shift+C", lambda: self._block(fmt.TODO)),
             ("Ctrl+Shift+8", lambda: self._block(fmt.BULLET)),
+            ("Ctrl+Shift+F", self._toggle_fold),
             ("Ctrl+Shift+L", lambda: self.toolbar.apply_align(fmt.LEFT)),
             ("Ctrl+Shift+E", lambda: self.toolbar.apply_align("center")),
             ("Ctrl+Shift+R", lambda: self.toolbar.apply_align("right")),
@@ -163,6 +165,10 @@ class MainWindow(QMainWindow):
         fmt.toggle_block_type(self.editor, block_type)
         self.toolbar.sync()
         self.editor.setFocus()
+
+    def _toggle_fold(self) -> None:
+        self.editor.toggle_fold_region()
+        self.toolbar.sync()
 
     # --- 날짜 전환 ---------------------------------------------------
 

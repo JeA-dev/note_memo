@@ -114,16 +114,32 @@ def main() -> int:
           f"한 줄 안에서 글꼴이 섞이지 않음: {mixed}")
 
     # --- 툴바가 기본 창 크기에서 잘리지 않는가 ---------------------------
-    row = win.toolbar.row
-    clipped = []
-    for i in range(row.count()):
-        widget = row.itemAt(i).widget()
-        if widget is None or type(widget).__name__ == "QWidget":
-            continue          # 구분선은 늘었다 줄었다 해도 된다
-        if widget.width() < widget.sizeHint().width():
-            clipped.append(plain(widget.text()) or type(widget).__name__)
-    check(not clipped,
-          f"기본 창(1100px)에서 툴바 버튼이 잘림: {clipped}")
+    bar = win.toolbar
+
+    def buttons(line) -> list:
+        found = [line.itemAt(i).widget() for i in range(line.count())]
+        return [w for w in found if w is not None and type(w).__name__ != "QWidget"]
+
+    def clipped(*lines) -> list[str]:
+        return [plain(w.text()) or type(w).__name__
+                for line in lines for w in buttons(line)
+                if w.width() < w.sizeHint().width()]
+
+    cut = clipped(bar.top_row, bar.bottom_row)
+    check(not cut, f"기본 창(1100px)에서 툴바 버튼이 잘림: {cut}")
+    names = [w.text().replace("▾", "").strip() for w in buttons(bar.bottom_row)]
+    check(names == ["접기", "체크박스", "목록", "구분선", "정렬", "내어쓰기", "들여쓰기"],
+          f"아랫줄 버튼 이름이나 순서가 다름: {names}")
+
+    # 가장 작은 창에서는 이름을 접고 아이콘만 남긴다. 넓히면 이름이 돌아온다
+    win.resize(win.minimumSize())
+    app.processEvents()
+    cut = clipped(bar.bottom_row)
+    check(not cut, f"가장 작은 창에서 아랫줄 버튼이 잘림: {cut}")
+    check(bar.todo.text() == "", f"좁은 창에 이름이 남음: {bar.todo.text()!r}")
+    win.resize(1100, 700)
+    app.processEvents()
+    check("체크박스" in bar.todo.text() and not clipped(bar.bottom_row), "창을 넓혀도 이름이 돌아오지 않음")
 
     if failures:
         print("FAIL")
