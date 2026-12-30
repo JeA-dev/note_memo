@@ -343,7 +343,13 @@ class NoteEditor(QTextEdit):
             self._refresh_check_styles()
             event.accept()
             return
+        # 스샷 위에 놓인 커서는 높이가 스샷만 하다. Qt 는 커서가 다 보이게 스크롤하므로
+        # 일부만 보이는 스샷을 누르면 그 끝까지 화면이 튄다. 누른 곳은 이미 보이는
+        # 자리라 따라갈 필요가 없으니 화면을 제자리에 둔다.
+        scrollbar = self.verticalScrollBar()
+        value = scrollbar.value()
         super().mousePressEvent(event)
+        scrollbar.setValue(value)
 
     # --- 구역 접기 ---------------------------------------------------
 
