@@ -417,5 +417,6 @@ QMenu {{
     padding: 4px;
 }}
 QMenu::item {{ padding: 6px 16px; border-radius: 5px; color: {p['ink']}; }}
+QMenu::separator {{ height: 1px; background: {p['border']}; margin: 4px 8px; }}
 QMenu::item:selected {{ background: {p['accent_soft']}; }}
 """

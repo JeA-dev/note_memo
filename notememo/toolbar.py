@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import math
 
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import (
@@ -13,13 +12,12 @@ from PySide6.QtGui import (
     QPainterPath,
     QPen,
     QPixmap,
-    QPolygonF,
 )
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QMenu, QToolButton, QVBoxLayout, QWidget
 
 from . import folding
 from . import formatting as fmt
-from . import theme
+from . import marks, theme
 from .layout import ColumnRow
 
 _ICON = 16      # 그려서 쓰는 아이콘 한 변 (파일 리소스를 두지 않는다)
@@ -143,45 +141,6 @@ def _fold_icon(color: str) -> QPixmap:
     return pixmap
 
 
-def _star_icon(color: str = "#E61B1B", filled: bool = False) -> QPixmap:
-    """손글씨 느낌의 빨간 별표 아이콘 (빈 별 / 찬 별)."""
-    pixmap = QPixmap(_ICON, _ICON)
-    pixmap.fill(Qt.GlobalColor.transparent)
-    painter = QPainter(pixmap)
-    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-    cx, cy = 8.0, 8.0
-    r_out = 6.8
-    if filled:
-        r_in = 2.9
-        points = [
-            QPointF(
-                cx + (r_out if i % 2 == 0 else r_in) * math.cos(-math.pi / 2 + i * math.pi / 5),
-                cy + (r_out if i % 2 == 0 else r_in) * math.sin(-math.pi / 2 + i * math.pi / 5),
-            )
-            for i in range(10)
-        ]
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor(color))
-        painter.drawPolygon(QPolygonF(points))
-    else:
-        # 손글씨로 쓱쓱 그은 5점 별 (스케치 스타일)
-        points = [
-            QPointF(
-                cx + r_out * math.cos(-math.pi / 2 + i * 4 * math.pi / 5),
-                cy + r_out * math.sin(-math.pi / 2 + i * 4 * math.pi / 5),
-            )
-            for i in range(6)
-        ]
-        pen = QPen(QColor(color))
-        pen.setWidthF(1.3)
-        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
-        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
-        painter.setPen(pen)
-        painter.drawPolyline(points)
-    painter.end()
-    return pixmap
-
-
 def _indent_icon(color: str, outward: bool = False) -> QPixmap:
     """위아래는 전체 폭, 가운데 두 줄은 안으로 들어간 문단 + 방향 화살표."""
     pixmap, painter = _canvas()
@@ -285,10 +244,10 @@ class FormatToolbar(ColumnRow):
         super().__init__(parent, pad=8, top=5, bottom=5)
         self.setObjectName("Toolbar")
         self._editor = editor
+        editor.markRequested.connect(self.insert_star)
         self._last_highlight = theme.HIGHLIGHT_COLORS[0]
         self._last_divider_style = fmt.DEFAULT_DIVIDER_STYLE
-        self._last_star_type = "sketch"
-        self._last_star_filled = False
+        self._last_mark = marks.DEFAULT
 
         # 윗줄은 글자 꾸미기, 아랫줄은 줄과 구역 다루기.
         self.top_row, self.bottom_row = QHBoxLayout(), QHBoxLayout()
@@ -452,26 +411,25 @@ class FormatToolbar(ColumnRow):
         return button
 
     def _build_star_button(self) -> QToolButton:
-        """손글씨 느낌의 빨간 별표 삽입 드롭다운 버튼."""
+        """별표와 표시(클로버·전구·책갈피)를 고르는 드롭다운 버튼."""
         button = QToolButton(self)
         button.setObjectName("FmtButton")
         button.setText(CARET)
         button.setCheckable(False)
-        button.setToolTip("빨간 별표 삽입  (Ctrl+Alt+S)")
+        button.setToolTip("별표·표시 넣기  (Ctrl+Alt+S 로 마지막 표시 넣기)")
         button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         button.setCursor(Qt.CursorShape.PointingHandCursor)
         button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         button.setIconSize(QSize(_ICON, _ICON))
-        button.setIcon(_star_icon("#E61B1B", filled=self._last_star_filled))
+        button.setIcon(marks.icon(self._last_mark, _ICON))
 
         menu = QMenu(button)
-        for star_type, char, label, filled in [
-            ("sketch", "☆", "빨간 빈 별표  (스케치 스타일)", False),
-            ("filled", "★", "빨간 찬 별표  (채움 스타일)", True),
-        ]:
-            action = QAction(_star_icon("#E61B1B", filled=filled), f"{char}  {label}", menu)
-            action.triggered.connect(lambda _=False, t=star_type, f=filled: self.insert_star(t, f))
+        for kind, (label, _) in marks.MARKS.items():
+            if kind not in marks.STARS and not any(a.isSeparator() for a in menu.actions()):
+                menu.addSeparator()
+            action = QAction(marks.icon(kind, _ICON), label, menu)
+            action.triggered.connect(lambda _=False, k=kind: self.insert_star(k))
             menu.addAction(action)
         button.setMenu(menu)
         return button
@@ -660,11 +618,11 @@ class FormatToolbar(ColumnRow):
         self.sync()
         self._editor.setFocus()
 
-    def insert_star(self, star_type: str = "sketch", filled: bool = False) -> None:
-        self._last_star_type = star_type
-        self._last_star_filled = filled
-        self.star.setIcon(_star_icon("#E61B1B", filled=filled))
-        fmt.insert_red_star(self._editor, star_type=star_type)
+    def insert_star(self, kind: str | None = None) -> None:
+        """표시를 넣는다. 고르지 않으면(단축키) 마지막에 고른 것."""
+        self._last_mark = kind or self._last_mark
+        self.star.setIcon(marks.icon(self._last_mark, _ICON))
+        fmt.insert_mark(self._editor, self._last_mark)
         self.sync()
         self._editor.setFocus()
 

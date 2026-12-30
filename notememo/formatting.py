@@ -6,18 +6,13 @@
 
 from __future__ import annotations
 
-import math
 import re
 from typing import Any
 
-from PySide6.QtCore import QPointF, QUrl, Qt
+from PySide6.QtCore import QUrl, Qt
 from PySide6.QtGui import (
     QColor,
     QFont,
-    QImage,
-    QPainter,
-    QPen,
-    QPolygonF,
     QTextBlockFormat,
     QTextCharFormat,
     QTextCursor,
@@ -27,7 +22,7 @@ from PySide6.QtGui import (
     QTextListFormat,
 )
 
-from . import theme
+from . import marks, theme
 
 # 블록 타입. 노트 제목은 별도 칸으로 빠졌으므로 본문에 제목 서식은 두지 않는다.
 TEXT = "text"
@@ -79,8 +74,6 @@ ALIGN_LABELS = [
 
 # --- 문자 서식 -----------------------------------------------------
 
-STAR_RED = "#E61B1B"        # 손글씨 느낌의 빨간 별표 강조 색상
-DEFAULT_STAR = "☆"
 
 
 def char_format(
@@ -610,68 +603,25 @@ def insert_divider(editor, style: str = DEFAULT_DIVIDER_STYLE) -> None:
     editor.ensureCursorVisible()
 
 
-BUILTIN_STAR_SKETCH = "builtin:star_sketch"
-BUILTIN_STAR_FILLED = "builtin:star_filled"
-
-
-def make_star_image(filled: bool = False, color: str = STAR_RED, px: int = 48) -> QImage:
-    """고해상도 스케치 스타일 또는 채움 스타일의 빨간 별표 QImage 생성."""
-    scale = 3.0
-    total = int(px * scale)
-    img = QImage(total, total, QImage.Format.Format_ARGB32_Premultiplied)
-    img.fill(Qt.GlobalColor.transparent)
-    painter = QPainter(img)
-    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-    painter.scale(scale, scale)
-    cx, cy = px / 2.0, px / 2.0
-    r_out = px * 0.44
-    if filled:
-        r_in = px * 0.19
-        points = [
-            QPointF(
-                cx + (r_out if i % 2 == 0 else r_in) * math.cos(-math.pi / 2 + i * math.pi / 5),
-                cy + (r_out if i % 2 == 0 else r_in) * math.sin(-math.pi / 2 + i * math.pi / 5),
-            )
-            for i in range(10)
-        ]
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor(color))
-        painter.drawPolygon(QPolygonF(points))
-    else:
-        # 손글씨로 쓱쓱 그은 5점 별 (스케치 스타일)
-        points = [
-            QPointF(
-                cx + r_out * math.cos(-math.pi / 2 + i * 4 * math.pi / 5),
-                cy + r_out * math.sin(-math.pi / 2 + i * 4 * math.pi / 5),
-            )
-            for i in range(6)
-        ]
-        pen = QPen(QColor(color))
-        pen.setWidthF(px * 0.08)
-        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
-        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
-        painter.setPen(pen)
-        painter.drawPolyline(points)
-    painter.end()
-    return img
+# 표시는 이름이 이걸로 시작하는 인라인 이미지다. 처음엔 별표뿐이라 이름이 star 다.
+STAR_PREFIX = "builtin:star_"
 
 
 def register_star_resources(doc) -> None:
-    """문서에 스케치 별표 인라인 이미지 리소스를 등록한다."""
-    resource_type = doc.ResourceType.ImageResource
-    doc.addResource(resource_type, QUrl(BUILTIN_STAR_SKETCH), make_star_image(filled=False))
-    doc.addResource(resource_type, QUrl(BUILTIN_STAR_FILLED), make_star_image(filled=True))
+    """문서에 표시 그림을 모두 등록한다."""
+    for kind in marks.MARKS:
+        doc.addResource(doc.ResourceType.ImageResource, QUrl(STAR_PREFIX + kind), marks.image(kind))
 
 
-def insert_star_run(cursor: QTextCursor, star_type: str = "sketch", size: int | float | None = None) -> None:
-    """커서 위치에 인라인 별표 이미지를 삽입한다."""
+def insert_star_run(cursor: QTextCursor, star_type: str = marks.DEFAULT, size: int | float | None = None) -> None:
+    """커서 위치에 표시(별표·클로버 등)를 인라인 이미지로 넣는다."""
     doc = cursor.document()
     register_star_resources(doc)
     pt = size or round(cursor.charFormat().fontPointSize()) or theme.BODY_PT
     px = max(14, round(pt * 1.35))
 
     img_fmt = QTextImageFormat()
-    img_fmt.setName(BUILTIN_STAR_FILLED if star_type == "filled" else BUILTIN_STAR_SKETCH)
+    img_fmt.setName(STAR_PREFIX + (star_type if star_type in marks.MARKS else marks.DEFAULT))
     img_fmt.setWidth(px)
     img_fmt.setHeight(px)
     img_fmt.setVerticalAlignment(QTextImageFormat.VerticalAlignment.AlignMiddle)
@@ -680,8 +630,8 @@ def insert_star_run(cursor: QTextCursor, star_type: str = "sketch", size: int | 
     cursor.insertImage(img_fmt)
 
 
-def insert_red_star(editor, star_type: str = "sketch") -> None:
-    """커서 위치(또는 선택 앞)에 손글씨 스케치 느낌의 빨간 별표를 삽입한다."""
+def insert_mark(editor, star_type: str = marks.DEFAULT) -> None:
+    """커서 위치(또는 선택 앞)에 표시와 공백 하나를 넣는다."""
     open_line_above_fold(editor)
     cursor = editor.textCursor()
     cursor.beginEditBlock()
@@ -692,7 +642,7 @@ def insert_red_star(editor, star_type: str = "sketch") -> None:
 
     insert_star_run(cursor, star_type=star_type, size=cur_sz)
 
-    # 별표 뒤에 공백 하나를 넣고 본문 입력 서식을 복원
+    # 표시 뒤에 공백 하나를 넣고 본문 입력 서식을 복원
     reset_fmt = char_format(size=cur_sz)
     cursor.setCharFormat(reset_fmt)
     cursor.insertText(" ", reset_fmt)

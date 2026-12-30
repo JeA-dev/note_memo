@@ -370,7 +370,7 @@ def test_edit_inside(editor) -> None:
         "정렬": lambda: fmt.set_alignment(editor, "center"),
         "구분선": lambda: fmt.insert_divider(editor, "solid"),
         "스샷": lambda: editor.insert_image(shot()),
-        "별표": lambda: fmt.insert_red_star(editor),
+        "별표": lambda: fmt.insert_mark(editor),
         "Enter 두 번": lambda: (enter(editor), enter(editor)),
     }
     for name, action in actions.items():

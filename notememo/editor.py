@@ -38,6 +38,7 @@ class NoteEditor(QTextEdit):
     imagePasted = Signal()
     filesDropped = Signal(list)
     notice = Signal(str)            # 상태 표시줄에 잠깐 보여줄 안내
+    markRequested = Signal()        # 단축키로 별표·표시 넣기
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -590,7 +591,7 @@ class NoteEditor(QTextEdit):
             return
         alt = modifiers & Qt.KeyboardModifier.AltModifier
         if (ctrl and alt and event.key() == Qt.Key.Key_S) or (ctrl and shift and event.key() == Qt.Key.Key_P):
-            fmt.insert_red_star(self)
+            self.markRequested.emit()       # 마지막에 고른 표시는 툴바가 안다
             return
         # Shift+Tab 은 보통 Key_Backtab 으로 오지만 플랫폼에 따라 Key_Tab+Shift 로도
         # 온다. 내어쓰기를 먼저 걸러야 들여쓰기로 잘못 잡히지 않는다.

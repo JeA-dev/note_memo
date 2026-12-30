@@ -96,8 +96,8 @@ def document_to_blocks(doc: QTextDocument) -> list[dict[str, Any]]:
             if char_fmt.isImageFormat():
                 name = char_fmt.toImageFormat().name()
                 if name:
-                    if name.startswith("builtin:star_"):
-                        star_type = name.split("builtin:star_")[1]
+                    if name.startswith(fmt.STAR_PREFIX):
+                        star_type = name.removeprefix(fmt.STAR_PREFIX)
                         star_run: dict[str, Any] = {"star": star_type}
                         point = round(char_fmt.fontPointSize())
                         if point > 0 and point != theme.BODY_PT:

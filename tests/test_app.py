@@ -581,7 +581,7 @@ def main() -> int:
     star_date = today - _dt.timedelta(days=80)
     window.go_to(star_date)
     # 툴바 버튼으로 빨간 별표(스케치 스타일) 삽입
-    window.toolbar.insert_star("sketch", filled=False)
+    window.toolbar.insert_star("sketch")
     type_text(editor, "중요 개념 1")
     QTest.keyClick(editor, Qt.Key.Key_Return)
     # 단축키 Ctrl+Alt+S 로 빨간 별표 삽입
