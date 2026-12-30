@@ -19,7 +19,7 @@ os.environ["QT_QPA_PLATFORM"] = "windows"
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from PySide6.QtCore import Qt  # noqa: E402
+from PySide6.QtCore import QPoint, Qt  # noqa: E402
 from PySide6.QtGui import QFont, QImage, QPainter, QColor  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
@@ -105,6 +105,53 @@ def fold_shots(app, window) -> list[Path]:
     return saved
 
 
+def marks_shot(app, window) -> Path:
+    """별표·표시 목록을 연 모습과, 제목과 줄 앞에 넣은 모습을 한 장에 담는다."""
+    import datetime as _dt
+
+    from notememo import marks, storage
+
+    date = sample.TODAY - _dt.timedelta(days=12)
+    lines = [
+        ("clover", "함수와 매개변수", 18),
+        ("sketch", "return 이 없으면 None 이 돌아온다", None),
+        ("blue", "매개변수에 기본값을 줄 수 있다", None),
+        ("bulb", "print 와 return 은 다르다", None),
+        ("bookmark", "재귀 함수는 내일 다시 보기", None),
+    ]
+    blocks = []
+    for kind, text, size in lines:
+        big = {"sz": size} if size else {}
+        bold = {"b": True} if size else {}
+        blocks.append({"type": "text", "runs": [
+            {"star": kind, **big}, {"text": f" {text}", **big, **bold}]})
+    storage.save_note(date, storage.Note("함수 정리", blocks))
+    window.go_to(date)
+    button = window.toolbar.star
+    button.setIcon(marks.icon("clover", button.iconSize().width()))
+    app.processEvents()
+
+    # 메뉴를 실제로 띄우면 화면에 뜨는 창이라 함께 찍히지 않는다. 따로 그려 얹는다.
+    menu = button.menu()
+    menu.ensurePolished()
+    menu.resize(menu.sizeHint())
+    menu.setActiveAction(next(a for a in menu.actions() if a.text() == marks.MARKS["clover"][0]))
+    popup = menu.grab()
+    shot = window.grab()
+    painter = QPainter(shot)
+    painter.drawPixmap(button.mapTo(window, QPoint(0, button.height() + 2)), popup)
+    painter.end()
+
+    toolbar = window.toolbar
+    corner = toolbar.mapTo(window, QPoint(0, 0))
+    ratio = shot.devicePixelRatio()
+    path = OUT / "screenshot-marks.png"
+    framed(shot.toImage().copy(
+        int((corner.x() + 2) * ratio), int(corner.y() * ratio), int(664 * ratio), int(352 * ratio)
+    )).save(str(path), "PNG")
+    return path
+
+
 def main() -> int:
     app = QApplication(sys.argv)
     font = QFont()
@@ -161,6 +208,7 @@ def main() -> int:
     saved.append(path)
 
     saved.extend(fold_shots(app, window))
+    saved.append(marks_shot(app, window))
 
     window.close()
     for path in saved:
