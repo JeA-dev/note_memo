@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img alt="version 1.2.0" src="https://img.shields.io/badge/version-1.2.0-8C6A4A">
+  <img alt="version 1.3.0" src="https://img.shields.io/badge/version-1.3.0-8C6A4A">
   <img alt="platform: Windows 10/11" src="https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4">
   <img alt="Python 3.10+" src="https://img.shields.io/badge/Python-3.10+-3776AB?logo=python&logoColor=white">
   <img alt="PySide6 6.7+" src="https://img.shields.io/badge/PySide6-6.7+-41CD52?logo=qt&logoColor=white">
@@ -36,9 +36,8 @@
 ## 새로워진 점
 
 > [!IMPORTANT]
-> **접기 기능과 두 줄 툴바가 추가되고, 스샷을 누를 때 화면이 튀던 문제를 고쳤습니다.**
-> 아직 릴리스 실행 파일(v1.2.0)에는 없고, [소스로 실행](#실행)하면 바로 쓸 수 있습니다.
-> 다음 릴리스에 들어갑니다.
+> **1.3.0 에서 접기 기능과 두 줄 툴바가 추가되고, 스샷을 누를 때 화면이 튀던 문제를 고쳤습니다.**
+> 쓰던 노트는 그대로 이어집니다. [실행 파일 받기](https://github.com/JeA-dev/note_memo/releases/latest)
 
 ### 📂 긴 메모를 한 줄로 접기
 
@@ -69,7 +68,7 @@
 
 | 버전 | 새 기능 | 고친 문제 |
 |---|---|---|
-| **다음 릴리스** | **구역 접기** (`Ctrl+Shift+F`)<br>이름이 보이는 **두 줄 툴바** | 스샷을 누르거나 끌 때 화면이 튀던 문제 |
+| **1.3.0** | **구역 접기** (`Ctrl+Shift+F`)<br>이름이 보이는 **두 줄 툴바** | 스샷을 누르거나 끌 때 화면이 튀던 문제 |
 | **1.2.0** | **본문 글꼴 선택** (고딕 · 명조 · 돋움 · 코드) | 구분선 줄에 붙여넣으면 구분선 아래로 들어가던 문제 |
 | **1.1.0** | – | 제목 `[태그]` 색이 서로 겹치던 문제 |
 | **1.0.0** | 첫 릴리스. 스샷 붙여넣기, 자동 저장, 파일 첨부, 제목 `[태그]` 자동 색칠 | – |
